@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "meeting_table": {
+      "type": "http",
+      "url": "http://127.0.0.1:19831/mcp",
+      "headers": {
+        "Authorization": "Bearer <MEETING_TABLE_MEMBER_TOKEN>"
+      }
+    }
+  }
+}

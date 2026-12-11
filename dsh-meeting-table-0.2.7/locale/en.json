@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Meeting table",
+    "description": "Open Meeting table in the sidebar and choose Add existing session to invite members. Messages and reminders are stored locally. Mentions can wake a bound session and use its model allowance. Pause automatic wake-ups in the room header."
+  }
+}

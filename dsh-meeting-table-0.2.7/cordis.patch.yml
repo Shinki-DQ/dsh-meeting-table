@@ -1,0 +1,4 @@
+- insert:
+    - id: local-meeting-table
+      name: '@local/dsh-meeting-table'
+      config: {}
