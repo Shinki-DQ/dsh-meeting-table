@@ -1,4 +1,4 @@
-// Run with Desktop's Electron in Node mode to use its installed rc.5 packages.
+// Run with Desktop's Electron in Node mode to use its installed DSH packages.
 // Only session discovery and model output are fixtures. The Cordis services,
 // two Agent loops, tool executor, inbox, room dispatcher and store are real.
 import assert from 'node:assert/strict'
@@ -14,7 +14,7 @@ import { startExternalMcp } from '../external-mcp.js'
 
 const desktop = Boolean(process.versions.electron && process.env.DSH_INSTALL_DIR)
 
-test('Desktop rc.5 · 大雀点名、兰引用、阿柯忙后接话、带入临时补充', { skip: !desktop, timeout: 14000 }, async () => {
+test('Desktop · 大雀点名、兰引用、阿柯忙后接话、带入临时补充', { skip: !desktop, timeout: 14000 }, async () => {
   const installed = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json'))
   const { Context } = installed('@deepseek-ai/cordis')
   const { LlmAdapter } = installed('@deepseek-ai/dsh-llm')
@@ -30,7 +30,8 @@ test('Desktop rc.5 · 大雀点名、兰引用、阿柯忙后接话、带入临�
   let busyWork, dispatcher, external
   let hyMember
   try {
-    for (const name of ['dsh-llm', 'dsh-session', 'dsh-session-projection', 'dsh-agent', 'dsh-system-prompt', 'dsh-tools', 'dsh-tool-executor-native', 'dsh-agent-loop']) {
+    const modern = installed('@deepseek-ai/dsh-tools/package.json').version.startsWith('0.3.')
+    for (const name of ['dsh-llm', ...(modern ? ['dsh-session-store', 'dsh-session-data-persisted'] : ['dsh-session']), 'dsh-session-projection', 'dsh-agent', 'dsh-system-prompt', 'dsh-tools', modern ? 'dsh-tool-registry-native' : 'dsh-tool-executor-native', 'dsh-agent-loop']) {
       const module = installed(`@deepseek-ai/${name}`)
       await ctx.plugin(module.default ?? module, {})
     }
@@ -82,7 +83,15 @@ test('Desktop rc.5 · 大雀点名、兰引用、阿柯忙后接话、带入临�
     }
     ctx.llm.registerAdapter(['meeting-qa'], new TestModel())
     for (const id of ids) handles.push(await ctx.agents.create({ sessionId: id, agentOptions: { provider: 'meeting-qa', model: 'local-fixture' } }))
+    if (modern) {
+      assert.equal(ctx.tools.get('meeting_read'), undefined)
+      assert.equal(ctx.tools.get('meeting_read', handles[0].agent), undefined)
+    }
     const lan = await ops.page('bind', { sessionId: ids[0], nick: '兰' })
+    if (modern) {
+      assert.equal(ctx.tools.get('meeting_read', handles[0].agent)?.name, 'meeting_read')
+      assert.equal(ctx.tools.get('meeting_read', handles[1].agent), undefined)
+    }
     const ake = await ops.page('bind', { sessionId: ids[1], nick: '阿柯' })
     await ops.page('admin', { action: 'member', memberId: ake.id, mode: 'normal' })
     busyWork = handles[1].agent.runMaintenance(() => gate.promise)

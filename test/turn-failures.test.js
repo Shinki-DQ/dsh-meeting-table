@@ -580,7 +580,7 @@ test('notice exposes only attachment metadata and reply targets for directly nam
 })
 
 const desktop = Boolean(process.versions.electron && process.env.DSH_INSTALL_DIR)
-test('bundled rc.5 Agent and SessionQuery deliver the real claim and final error shapes', { skip: !desktop }, async t => {
+test('bundled Desktop Agent and SessionQuery deliver the real claim and final error shapes', { skip: !desktop }, async t => {
   const installed = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json'))
   const { Context } = installed('@deepseek-ai/cordis')
   const { LlmAdapter, LlmError, createUserMessage } = installed('@deepseek-ai/dsh-llm')
@@ -598,7 +598,8 @@ test('bundled rc.5 Agent and SessionQuery deliver the real claim and final error
     await ctx.fiber.dispose()
     room.close()
   })
-  for (const name of ['dsh-llm', 'dsh-session', 'dsh-session-projection', 'dsh-agent', 'dsh-system-prompt', 'dsh-tools', 'dsh-tool-executor-native', 'dsh-agent-loop']) {
+  const modern = installed('@deepseek-ai/dsh-tools/package.json').version.startsWith('0.3.')
+  for (const name of ['dsh-llm', ...(modern ? ['dsh-session-store', 'dsh-session-data-persisted'] : ['dsh-session']), 'dsh-session-projection', 'dsh-agent', 'dsh-system-prompt', 'dsh-tools', modern ? 'dsh-tool-registry-native' : 'dsh-tool-executor-native', 'dsh-agent-loop']) {
     const plugin = installed('@deepseek-ai/' + name)
     await ctx.plugin(plugin.default ?? plugin, {})
   }
