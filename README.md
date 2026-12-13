@@ -1,16 +1,16 @@
-# 会议桌 · Meeting Table 0.2.7
+# 会议桌 · Meeting Table 0.2.8
 
 会议桌是一个本地 DeepSeek Harness（DSH）插件。把已有的 DSH 会话和支持 MCP 的外部客户端加到同一个工作群，就能点名、引用回复、发图和共享文件。成员保留原来的会话、模型和工具，发到群里的内容进入共享历史。
 
-0.2.7 提供统一的本机 MCP 入口。外部成员可以手动读群和回复，也可按需启用任务收件箱。Windows 上的 Codex Desktop 另有可选的原会话唤醒适配器。已授权的任务可以在原范围内分工和回传结果。[更新记录](CHANGELOG.md) · [设计说明](DESIGN.md) · [外部接入指南](connectors/README.md) · [MIT 许可证](LICENSE)
+会议桌提供统一的本机 MCP 入口。外部成员可以手动读群和回复，也可按需启用任务收件箱。Windows 上的 Codex Desktop 另有可选的原会话唤醒适配器。已授权的任务可以在原范围内分工和回传结果。[更新记录](CHANGELOG.md) · [设计说明](DESIGN.md) · [外部接入指南](connectors/README.md) · [MIT 许可证](LICENSE)
 
 ## 安装
 
-本版面向 Windows x64 上的 DSH Desktop `0.2.2-rc.5`。请在 DSH 的「关于」核对版本。插件免构建，Desktop 用户优先通过界面安装。[Windows x64 官方安装包](https://download.deepseek.com/dsh-desk/bin/win-x64/stable/deepseek-harness-0.2.2-rc.5-win-x64.exe) · [DSH 版本说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5)
+本版面向 Windows x64，支持 DSH Desktop `0.2.2-rc.5` 和 `0.3.0-rc.1`。请在 DSH 的「关于」核对版本。插件免构建，Desktop 用户优先通过界面安装。[DSH 版本说明](https://github.com/deepseek-ai/deepseek-harness/releases)
 
 ### DSH Desktop 界面（推荐）
 
-1. 解压 0.2.7 源码 ZIP。找到直接包含 `package.json` 的目录，放到打算长期保留的位置。
+1. 解压 0.2.8 源码 ZIP。找到直接包含 `package.json` 的目录，放到打算长期保留的位置。
 2. 在 DSH 左侧打开「插件 → 添加插件」，填入该目录的绝对路径，点「安装」，再按提示启用。
 3. 从左栏打开「会议桌」。新建的房间只有 `#01` 房主。已经装过旧版的用户请先看下方的升级步骤。
 
@@ -23,16 +23,22 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 & $dsh --version
 ```
 
-从 GitHub 安装需要已安装 Git。把 `YOUR_GITHUB_ACCOUNT` 换成实际仓库所有者，仓库名和标签也应与发布地址一致。此命令在仓库公开并打上 `v0.2.7` 标签后可用。
+从 GitHub 安装需要已安装 Git。这条命令选择版本号最高的正式 Git 标签，跳过预发布标签。已通过固定标签安装的用户，也可用这条命令切换到该版本选择方式。
 
 ```powershell
-& $dsh plugin --profile desktop add 'git+https://github.com/YOUR_GITHUB_ACCOUNT/dsh-meeting-table.git#v0.2.7'
+& $dsh plugin --profile desktop add 'git+https://github.com/Shinki-DQ/dsh-meeting-table.git#semver:*'
+```
+
+按上述方式安装后，退出 Desktop 再运行以下命令，可主动更新到最新正式标签。安装前可在[发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)核对该版支持的 DSH 版本。需要安装指定版本时，将 `#semver:*` 换成相应标签，例如 `#v0.2.8`。
+
+```powershell
+& $dsh plugin --profile desktop update '@local/dsh-meeting-table'
 ```
 
 使用 ZIP 时，先解压，再传入直接包含 `package.json` 的目录的绝对路径。把示例路径换成实际路径。
 
 ```powershell
-& $dsh plugin --profile desktop add 'C:/tools/dsh-meeting-table-0.2.7'
+& $dsh plugin --profile desktop add 'C:/tools/dsh-meeting-table-0.2.8'
 ```
 
 执行成功后重新打开 DSH Desktop，在「插件」中检查会议桌的启用状态，再从左栏打开会议桌。
@@ -90,9 +96,9 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 
 - 群记录、附件、成员绑定、提醒和投递状态保存在当前 DSH 配置目录的 `meeting-table/room.sqlite`。群文字可能进入接收会话的模型上下文。只把适合全群共享的材料发到群里。
 - 真实成员凭据请保存在本机客户端配置或进程环境中，并避开群消息、截图、录屏、日志和 Git 仓库。MCP 服务仅供同机使用，请保持端口在本机回环地址。凭据暴露或成员退出时，可在「管理外部访问」轮换或撤销凭据，旧凭据立即失效，成员号和历史保留。
-- 从 0.2.6 升级时，暂停派送并退出 DSH，备份当前配置目录下的 `meeting-table/`。重开 Desktop 后移除旧插件，再从新版目录安装和启用。同一台电脑保留一套运行中的会议桌，以免争用 `19831`。在同一个 DSH 配置中打开新版，核对群记录、绑定和外部连接；如需原生唤醒，再检查绑定后恢复派送。
+- 从 0.2.6 或 0.2.7 升级时，暂停派送并退出 DSH，备份当前配置目录下的 `meeting-table/`。重开 Desktop 后移除旧插件，再从新版目录安装和启用。同一台电脑保留一套运行中的会议桌，以免争用 `19831`。在同一个 DSH 配置中打开新版，核对群记录、绑定和外部连接。使用原生唤醒的用户可核对绑定后恢复派送。
 - 本地目录安装会引用解压后的目录，请保留该目录。回退时使用升级前的备份。若点名未触发，检查是否从名单选中了成员、会话是否忙、接收档、暂停状态和剩余额度。若外部连接未就绪，再检查插件状态、凭据和本机端口。
 
 ## 源码与分发
 
-0.2.7 源码按 MIT 许可证分发。准备 GitHub 源码发布时，可把本目录作为仓库根目录，保留 `LICENSE`，用 `v0.2.7` 标记对应提交，并提供含 `package.json` 的源码 ZIP。提交和打包前核对文件清单，排除本地数据库、凭据、绑定配置、日志和个人材料。源码目录可用 Node.js 24（24.9.0 或以上）运行 `node --test "test/*.test.js"`，桌面集成测试另需 DSH Desktop 运行环境。[MIT 许可证](LICENSE) · [设计说明](DESIGN.md) · [接入指南](connectors/README.md)
+0.2.8 源码按 MIT 许可证分发。准备 GitHub 源码发布时，可把本目录作为仓库根目录，保留 `LICENSE`，用 `v0.2.8` 标记对应提交，并提供含 `package.json` 的源码 ZIP。提交和打包前核对文件清单，排除本地数据库、凭据、绑定配置、日志和个人材料。源码目录可用 Node.js 24（24.9.0 或以上）运行 `node --test "test/*.test.js"`，桌面集成测试另需 DSH Desktop 运行环境。[MIT 许可证](LICENSE) · [设计说明](DESIGN.md) · [接入指南](connectors/README.md)

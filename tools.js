@@ -9,8 +9,8 @@ const output = {
 }
 
 export function registerPhones(ctx, operations) {
-  const options = { when: ({ agent }) => operations.isMember(agent) }
-  const register = (name, description, properties, run, resultOutput = output) => ctx.tools.register({
+  const definitions = new Map()
+  const register = (name, description, properties, run, resultOutput = output) => definitions.set(name, {
     name, description,
     parameters: {
       type: 'object', additionalProperties: false,
@@ -22,7 +22,7 @@ export function registerPhones(ctx, operations) {
       exec.signal?.throwIfAborted()
       return run(input ?? {}, exec)
     },
-  }, options)
+  })
 
   register('meeting_read', 'Read the public meeting table from this session’s bound phone. Returns member and message IDs for mentions, quotes and paging.', {
     after: integer('Read the next page strictly after this room sequence number.'),
@@ -86,4 +86,16 @@ export function registerPhones(ctx, operations) {
   }, (p, { agent }) => ({ result: p.action === 'eyes'
     ? operations.session(agent, 'react', { messageId: p.messageId, active: p.active ?? true })
     : operations.session(agent, 'phone', p) }))
+
+  // DSH 0.3 resolves registry entries for the viewing Agent on each lookup.
+  // Reading the binding here keeps add, remove and rebind visible immediately.
+  if (typeof ctx.tools.setRoot === 'function') {
+    ctx.tools.include({
+      get: (name, scope) => operations.isMember(scope) ? definitions.get(name) : undefined,
+      getAll: scope => operations.isMember(scope) ? [...definitions.values()] : [],
+    })
+  } else {
+    const options = { when: ({ agent }) => operations.isMember(agent) }
+    for (const definition of definitions.values()) ctx.tools.register(definition, options)
+  }
 }
