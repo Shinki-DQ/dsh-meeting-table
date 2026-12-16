@@ -1,4 +1,4 @@
-# 会议桌 · Meeting Table 0.2.8
+# 会议桌 · Meeting Table 0.2.9
 
 会议桌是一个本地 DeepSeek Harness（DSH）插件。把已有的 DSH 会话和支持 MCP 的外部客户端加到同一个工作群，就能点名、引用回复、发图和共享文件。成员保留原来的会话、模型和工具，发到群里的内容进入共享历史。
 
@@ -6,11 +6,11 @@
 
 ## 安装
 
-本版面向 Windows x64，支持 DSH Desktop `0.2.2-rc.5` 和 `0.3.0-rc.1`。请在 DSH 的「关于」核对版本。插件免构建，Desktop 用户优先通过界面安装。[DSH 版本说明](https://github.com/deepseek-ai/deepseek-harness/releases)
+本版面向 Windows x64，继续支持 DSH Desktop `0.2.2-rc.5`，已验证 `0.3.0-rc.1` 和 `0.3.0-rc.2`。兼容声明允许从 `0.3.0-rc.1` 起的 `0.3.0` 候选版本。请在 DSH 的「关于」核对版本。插件免构建，Desktop 用户优先通过界面安装。[DSH 版本说明](https://github.com/deepseek-ai/deepseek-harness/releases)
 
 ### DSH Desktop 界面（推荐）
 
-1. 解压 0.2.8 源码 ZIP。找到直接包含 `package.json` 的目录，放到打算长期保留的位置。
+1. 解压 0.2.9 源码 ZIP。找到直接包含 `package.json` 的目录，放到打算长期保留的位置。
 2. 在 DSH 左侧打开「插件 → 添加插件」，填入该目录的绝对路径，点「安装」，再按提示启用。
 3. 从左栏打开「会议桌」。新建的房间只有 `#01` 房主。已经装过旧版的用户请先看下方的升级步骤。
 
@@ -29,7 +29,7 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 & $dsh plugin --profile desktop add 'git+https://github.com/Shinki-DQ/dsh-meeting-table.git#semver:*'
 ```
 
-按上述方式安装后，退出 Desktop 再运行以下命令，可主动更新到最新正式标签。安装前可在[发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)核对该版支持的 DSH 版本。需要安装指定版本时，将 `#semver:*` 换成相应标签，例如 `#v0.2.8`。
+按上述方式安装后，退出 Desktop 再运行以下命令，可主动更新到最新正式标签。安装前可在[发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)核对该版支持的 DSH 版本。需要安装指定版本时，将 `#semver:*` 换成相应标签，例如 `#v0.2.9`。
 
 ```powershell
 & $dsh plugin --profile desktop update '@local/dsh-meeting-table'
@@ -38,7 +38,7 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 使用 ZIP 时，先解压，再传入直接包含 `package.json` 的目录的绝对路径。把示例路径换成实际路径。
 
 ```powershell
-& $dsh plugin --profile desktop add 'C:/tools/dsh-meeting-table-0.2.8'
+& $dsh plugin --profile desktop add 'C:/tools/dsh-meeting-table-0.2.9'
 ```
 
 执行成功后重新打开 DSH Desktop，在「插件」中检查会议桌的启用状态，再从左栏打开会议桌。
