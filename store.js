@@ -329,7 +329,7 @@ function sequenceRanges(seqs) {
  * seen(actorId, seq) 确认单条可见消息并返回连续读水位，跳读会保留缺口。
  * send/react 返回消息，bind 返回成员。phone(mode) 返回成员，phone(reminders) 返回
  * 自己的提醒列表，其他 phone 操作返回单条提醒。wait/alarm 默认 5 分钟。提醒状态为
- * pending/answered/fired/cancelled/uncertain。admin(pause/release) 返回大雀的快照，
+ * pending/answered/fired/cancelled/uncertain。admin(pause/release) 返回房主的快照，
  * admin(member/confirm) 返回被修改的成员。
  * pending 统计尚未锁入批次的通知。uncertain 统计待确认的通知和因换绑冻结的计时器。
  *
@@ -410,7 +410,7 @@ export function openStore(path, mediaOptions) {
       }
       sql('INSERT INTO rooms(id, title) VALUES (?, ?) ON CONFLICT(id) DO NOTHING').run(ROOM, '会议桌');
       sql(`INSERT INTO members(id, roomId, number, nick, version, bindingType) VALUES (?, ?, 1, ?, 0, 'local-user')
-        ON CONFLICT(id) DO NOTHING`).run(HUMAN, ROOM, '大雀');
+        ON CONFLICT(id) DO NOTHING`).run(HUMAN, ROOM, '房主');
       const recovered = sql(`UPDATE batches SET status = 'uncertain', reason = 'store reopened'
         WHERE status IN ('prepared', 'queued')`).run().changes;
       if (recovered) {

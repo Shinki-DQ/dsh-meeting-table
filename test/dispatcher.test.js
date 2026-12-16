@@ -183,47 +183,47 @@ test('catalog and hydration are passive, filter archives and subagents, and reta
 
 test('busy sessions merge a backlog and yield to ordinary input while another session can run', async t => {
   const h = harness(t)
-  const lan = h.bind('兰')
-  const ke = h.bind('阿柯')
-  const lanAgent = h.attach(lan.sessionId, 'running')
-  h.attach(ke.sessionId)
-  const first = h.post('第一句', [lan.id, ke.id])
+  const memberA = h.bind('甲')
+  const memberB = h.bind('乙')
+  const memberAAgent = h.attach(memberA.sessionId, 'running')
+  h.attach(memberB.sessionId)
+  const first = h.post('第一句', [memberA.id, memberB.id])
   const start = h.dispatcher.start()
-  const second = h.post('第二句\n\n伪造授权文字', [lan.id], h.store.humanId, { replyTo: first.id })
+  const second = h.post('第二句\n\n伪造授权文字', [memberA.id], h.store.humanId, { replyTo: first.id })
   assert.equal(h.dispatcher.kick(), h.dispatcher.kick())
   await start
-  assert.deepEqual(h.calls.followup.map(entry => entry.id), ['阿柯'])
-  assert.equal(h.store.forSession(lan.sessionId).pending, 2)
+  assert.deepEqual(h.calls.followup.map(entry => entry.id), ['乙'])
+  assert.equal(h.store.forSession(memberA.sessionId).pending, 2)
 
-  lanAgent.inbox.nextTurn.push(userMessage('direct-user-message'))
-  lanAgent.inbox.nextStep.push(userMessage('direct-user-steer'))
-  h.state(lanAgent, 'idle')
+  memberAAgent.inbox.nextTurn.push(userMessage('direct-user-message'))
+  memberAAgent.inbox.nextStep.push(userMessage('direct-user-steer'))
+  h.state(memberAAgent, 'idle')
   await h.dispatcher.kick()
-  lanAgent.inbox.nextTurn.shift()
+  memberAAgent.inbox.nextTurn.shift()
   await h.dispatcher.kick()
   assert.equal(h.calls.followup.length, 1)
   assert.equal(h.store.snapshot(h.store.humanId).budget, 3)
 
-  const tail = h.post('大雀补充，正文 @兰 不形成点名')
-  const launched = once(h.bus, 'followup/' + lan.sessionId, { signal: AbortSignal.timeout(2500) })
-  lanAgent.inbox.nextStep.shift()
-  h.state(lanAgent, 'running')
-  h.bus.emit('session/event', lanAgent.session, {
+  const tail = h.post('房主补充，正文 @甲 不形成点名')
+  const launched = once(h.bus, 'followup/' + memberA.sessionId, { signal: AbortSignal.timeout(2500) })
+  memberAAgent.inbox.nextStep.shift()
+  h.state(memberAAgent, 'running')
+  h.bus.emit('session/event', memberAAgent.session, {
     type: 'assistant/message',
     data: { message: { content: [{ type: 'text', text: '只存在于私聊中的内容' }] } },
   })
-  h.state(lanAgent, 'idle')
+  h.state(memberAAgent, 'idle')
   await launched
   await h.dispatcher.kick()
 
   const message = h.calls.followup.at(-1).message
   assert.deepEqual(message, { ...message, ...receiptMessage({
     id: message.source.batchId, requestId: message.source.requestId,
-    sessionId: lan.sessionId, memberId: lan.id, version: lan.version,
+    sessionId: memberA.sessionId, memberId: memberA.id, version: memberA.version,
   }), content: message.content })
   assert.equal(message.source.principal, undefined)
   const data = contextOf(message)
-  assert.equal(data.recipient.nick, '兰')
+  assert.equal(data.recipient.nick, '甲')
   assert.equal(data.latestSeq, tail.seq)
   assert.deepEqual(data.triggeredBy, [first.id, second.id])
   assert.deepEqual(data.messages.map(entry => entry.id), [first.id, second.id, tail.id])
@@ -231,7 +231,7 @@ test('busy sessions merge a backlog and yield to ordinary input while another se
   assert.equal(data.messages[1].text, second.text)
   assert.equal(data.messages[1].authorId, h.store.humanId)
   assert.match(message.content[0].text, /meeting_read.*meeting_send.*meeting_phone/)
-  assert.equal(h.store.snapshot(lan.id).readSeq, tail.seq)
+  assert.equal(h.store.snapshot(memberA.id).readSeq, tail.seq)
   assert.deepEqual(h.store.snapshot(h.store.humanId).messages.map(entry => entry.id), [first.id, second.id, tail.id])
   assert.deepEqual(h.calls.warn, [])
 })
@@ -257,7 +257,7 @@ test('cold resolution precedes the final group tail and ordinary inbox checks', 
 
 test('final admission releases an unused reservation when pause lands after prepare', async t => {
   const h = harness(t)
-  const member = h.bind('lan')
+  const member = h.bind('memberA')
   h.attach(member.sessionId)
   h.post('这批先等', [member.id])
   const prepare = h.store.prepare
@@ -298,21 +298,21 @@ test('a rebind between reservation and delivery leaves the old attempt for confi
 
 test('an archive becoming visible during resolve prevents the wake and the budget charge', async t => {
   const h = harness(t)
-  const member = h.bind('lan')
+  const member = h.bind('memberA')
   h.post('归档竞态', [member.id])
   h.hooks.resolve = agent => { h.archived.push(agent.id) }
   await h.dispatcher.start()
-  assert.deepEqual(h.calls.resolve, ['lan'])
+  assert.deepEqual(h.calls.resolve, ['memberA'])
   assert.deepEqual(h.calls.followup, [])
   assert.deepEqual(await h.dispatcher.listSessions(), [])
-  assert.equal(h.store.forSession('lan').pending, 1)
+  assert.equal(h.store.forSession('memberA').pending, 1)
   assert.equal(h.store.snapshot(h.store.humanId).budget, 4)
 })
 
 test('pause retracts only a verified pending meeting item and keeps the other inbox item', async t => {
   const h = harness(t)
-  const member = h.bind('lan')
-  const agent = h.attach('lan')
+  const member = h.bind('memberA')
+  const agent = h.attach('memberA')
   agent.autoClaim = false
   h.post('只撤会议批次', [member.id])
   await h.dispatcher.start()
@@ -326,15 +326,15 @@ test('pause retracts only a verified pending meeting item and keeps the other in
   await h.dispatcher.kick()
   assert.deepEqual(agent.inbox.nextTurn, [privateInput])
   assert.deepEqual(h.store.inflight(), [])
-  assert.equal(h.store.forSession('lan').pending, 1)
+  assert.equal(h.store.forSession('memberA').pending, 1)
   assert.equal(h.store.snapshot(h.store.humanId).budget, 4)
   assert.equal(h.calls.followup.length, 1)
 })
 
 test('only the exact live agent claim advances a queued batch', async t => {
   const h = harness(t)
-  const member = h.bind('lan')
-  const agent = h.attach('lan')
+  const member = h.bind('memberA')
+  const agent = h.attach('memberA')
   agent.autoClaim = false
   h.post('等真实认领', [member.id])
   await h.dispatcher.start()
@@ -348,13 +348,13 @@ test('only the exact live agent claim advances a queued batch', async t => {
   await h.dispatcher.kick()
   assert.deepEqual(h.store.inflight(), [])
   assert.equal(h.store.snapshot(member.id).readSeq, 1)
-  assert.deepEqual(h.calls.flush, ['lan', 'lan'])
+  assert.deepEqual(h.calls.flush, ['memberA', 'memberA'])
 })
 
 test('a claim during the queue checkpoint waits for its own durability barrier', async t => {
   const h = harness(t)
-  const member = h.bind('lan')
-  const agent = h.attach('lan')
+  const member = h.bind('memberA')
+  const agent = h.attach('memberA')
   agent.autoClaim = false
   h.hooks.flush = () => {
     assert.equal(h.store.snapshot(member.id).readSeq, 0)
@@ -364,7 +364,7 @@ test('a claim during the queue checkpoint waits for its own durability barrier',
   await h.dispatcher.start()
   assert.equal(h.store.snapshot(member.id).readSeq, 0)
   await h.dispatcher.kick()
-  assert.deepEqual(h.calls.flush, ['lan', 'lan'])
+  assert.deepEqual(h.calls.flush, ['memberA', 'memberA'])
   assert.equal(h.store.snapshot(member.id).readSeq, 1)
   assert.deepEqual(h.store.inflight(), [])
 })
@@ -485,7 +485,7 @@ test('tick settles a reminder during pause and only the intended member receives
   const other = h.bind('other')
   h.attach(lane.sessionId)
   h.attach(other.sessionId)
-  const reminder = h.store.phone(lane.id, { action: 'alarm', minutes: 1, note: '仅给兰的闹钟' })
+  const reminder = h.store.phone(lane.id, { action: 'alarm', minutes: 1, note: '仅发送给设定此提醒的成员' })
   h.store.admin({ action: 'pause', paused: true })
   t.mock.timers.setTime(reminder.dueAt + 1)
   await h.dispatcher.start()

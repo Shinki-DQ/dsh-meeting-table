@@ -14,7 +14,7 @@ import { startExternalMcp } from '../external-mcp.js'
 
 const desktop = Boolean(process.versions.electron && process.env.DSH_INSTALL_DIR)
 
-test('Desktop · 大雀点名、兰引用、阿柯忙后接话、带入临时补充', { skip: !desktop, timeout: 14000 }, async () => {
+test('Desktop · 房主点名、甲引用、乙忙后接话、带入临时补充', { skip: !desktop, timeout: 14000 }, async () => {
   const installed = createRequire(join(process.env.DSH_INSTALL_DIR, 'package.json'))
   const { Context } = installed('@deepseek-ai/cordis')
   const { LlmAdapter } = installed('@deepseek-ai/dsh-llm')
@@ -25,10 +25,10 @@ test('Desktop · 大雀点名、兰引用、阿柯忙后接话、带入临时补
   const published = new Set()
   const received = new Map()
   const errors = []
-  const ids = ['qa-lan', 'qa-ake']
+  const ids = ['qa-memberA', 'qa-memberB']
   const gate = Promise.withResolvers()
   let busyWork, dispatcher, external
-  let hyMember
+  let peerMember
   try {
     const modern = installed('@deepseek-ai/dsh-tools/package.json').version.startsWith('0.3.')
     for (const name of ['dsh-llm', ...(modern ? ['dsh-session-store', 'dsh-session-data-persisted'] : ['dsh-session']), 'dsh-session-projection', 'dsh-agent', 'dsh-system-prompt', 'dsh-tools', modern ? 'dsh-tool-registry-native' : 'dsh-tool-executor-native', 'dsh-agent-loop']) {
@@ -57,13 +57,13 @@ test('Desktop · 大雀点名、兰引用、阿柯忙后接话、带入临时补
           assert.ok(send, '绑定会话可见 meeting_send')
           assert.deepEqual(send.parameters.required, ['text'])
           assert.match(send.parameters.properties.wait.description, /Invalid settings are ignored/)
-          const fromHy = hyMember && notice.replyTargets?.some(message => message.authorId === hyMember.id)
-          if ((fromHy && !published.has('hy-round')) || !published.has(id)) {
+          const fromPeer = peerMember && notice.replyTargets?.some(message => message.authorId === peerMember.id)
+          if ((fromPeer && !published.has('peer-round')) || !published.has(id)) {
             published.add(id)
-            if (fromHy) published.add('hy-round')
-            const args = fromHy
-              ? { text: '兰收到 Hy 的引用。', replyTo: notice.triggeredBy[0] }
-              : id === 'qa-lan'
+            if (fromPeer) published.add('peer-round')
+            const args = fromPeer
+              ? { text: '甲收到了外部成员的引用。', replyTo: notice.triggeredBy[0] }
+              : id === 'qa-memberA'
               ? { text: '你问的是对话记录还是模型缓存？', replyTo: notice.triggeredBy[0], mentions: [], wait: {} }
               : { text: '我收到补充了，可以一起对照。', wait: { targetId: '', minutes: 0 } }
             const block = { type: 'tool-call', id: `public-${id}-${entered.get(id)}`, name: 'meeting_send', arguments: JSON.stringify(args) }
@@ -87,16 +87,16 @@ test('Desktop · 大雀点名、兰引用、阿柯忙后接话、带入临时补
       assert.equal(ctx.tools.get('meeting_read'), undefined)
       assert.equal(ctx.tools.get('meeting_read', handles[0].agent), undefined)
     }
-    const lan = await ops.page('bind', { sessionId: ids[0], nick: '兰' })
+    const memberA = await ops.page('bind', { sessionId: ids[0], nick: '甲' })
     if (modern) {
       assert.equal(ctx.tools.get('meeting_read', handles[0].agent)?.name, 'meeting_read')
       assert.equal(ctx.tools.get('meeting_read', handles[1].agent), undefined)
     }
-    const ake = await ops.page('bind', { sessionId: ids[1], nick: '阿柯' })
-    await ops.page('admin', { action: 'member', memberId: ake.id, mode: 'normal' })
+    const memberB = await ops.page('bind', { sessionId: ids[1], nick: '乙' })
+    await ops.page('admin', { action: 'member', memberId: memberB.id, mode: 'normal' })
     busyWork = handles[1].agent.runMaintenance(() => gate.promise)
     await dispatcher.start()
-    const first = await ops.page('send', { text: 'KVMem 换模型还可带走什么？', requestId: 'question', mentions: [lan.id], wait: { targetId: lan.id, minutes: 5 } })
+    const first = await ops.page('send', { text: '换模型后，还能保留哪些会话内容？', requestId: 'question', mentions: [memberA.id], wait: { targetId: memberA.id, minutes: 5 } })
     const until = async predicate => {
       const deadline = Date.now() + 4000
       while (!predicate() && Date.now() < deadline && !errors.length) await delay(20)
@@ -113,20 +113,20 @@ test('Desktop · 大雀点名、兰引用、阿柯忙后接话、带入临时补
     await dispatcher.kick()
     assert.deepEqual(errors, [])
     const snapshot = await ops.page('snapshot', {})
-    assert.deepEqual(snapshot.messages.map(m => m.nick), ['大雀', '兰', '大雀', '阿柯'])
+    assert.deepEqual(snapshot.messages.map(m => m.nick), ['房主', '甲', '房主', '乙'])
     assert.equal(snapshot.messages[1].quote.id, first.id)
     assert.equal(snapshot.reminders[0].status, 'answered')
     assert.deepEqual(received.get(ids[1]).triggeredBy, [snapshot.messages[1].id, late.id])
     assert.equal(room.inflight().length, 0)
     assert.ok(snapshot.messages.every(m => !m.text.includes('仅在本会话收尾')))
 
-    const hy = await ops.page('admin', { action: 'external-create', nick: 'Hy' })
-    hyMember = hy.member
-    const ping = await ops.page('send', { text: 'Hy，和兰对一下', requestId: 'hy-test', mentions: [hy.member.id] })
+    const peer = await ops.page('admin', { action: 'external-create', nick: '外部成员' })
+    peerMember = peer.member
+    const ping = await ops.page('send', { text: '外部成员，和甲对一下', requestId: 'peer-test', mentions: [peer.member.id] })
     let callId = 0
     const call = async (name, args) => {
-      const response = await fetch(hy.url, {
-        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${hy.token}` },
+      const response = await fetch(peer.url, {
+        method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${peer.token}` },
         body: JSON.stringify({ jsonrpc: '2.0', id: ++callId, method: 'tools/call', params: { name, arguments: args } }),
       })
       assert.equal(response.status, 200)
@@ -135,15 +135,15 @@ test('Desktop · 大雀点名、兰引用、阿柯忙后接话、带入临时补
       return result.structuredContent
     }
     const inbox = await call('meeting_read', { after: 4 })
-    assert.ok(inbox.messages.some(message => message.id === ping.id && message.mentions.includes(hy.member.id)))
-    const request = { text: '兰，Hy 已经读到原消息。', requestId: 'hy-answer', replyTo: ping.id, mentions: [lan.id] }
-    const hyReply = (await call('meeting_send', request)).message
-    assert.equal((await call('meeting_send', request)).message.id, hyReply.id)
-    await until(() => room.snapshot(room.humanId).messages.some(message => message.replyTo === hyReply.id))
+    assert.ok(inbox.messages.some(message => message.id === ping.id && message.mentions.includes(peer.member.id)))
+    const request = { text: '甲，外部成员已经读到原消息。', requestId: 'peer-answer', replyTo: ping.id, mentions: [memberA.id] }
+    const peerReply = (await call('meeting_send', request)).message
+    assert.equal((await call('meeting_send', request)).message.id, peerReply.id)
+    await until(() => room.snapshot(room.humanId).messages.some(message => message.replyTo === peerReply.id))
     await Promise.all(handles.map(({ agent }) => agent.whenIdle()))
-    assert.deepEqual(received.get(ids[0]).triggeredBy, [hyReply.id])
-    const completed = await call('meeting_read', { after: hyReply.seq })
-    assert.deepEqual(completed.messages.map(row => [row.nick, row.quote.id]), [['兰', hyReply.id]])
+    assert.deepEqual(received.get(ids[0]).triggeredBy, [peerReply.id])
+    const completed = await call('meeting_read', { after: peerReply.seq })
+    assert.deepEqual(completed.messages.map(row => [row.nick, row.quote.id]), [['甲', peerReply.id]])
   } finally {
     gate.resolve()
     await busyWork

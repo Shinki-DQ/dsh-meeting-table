@@ -56,19 +56,19 @@ const gif = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAkQBADs=', 'bas
 
 test('the actual quoted message determines who is addressed and which phones wake', t => {
   const { store: s, ops, bind, human } = setup(t)
-  const ake = bind('阿柯'), grama = bind('格拉玛'), cat = bind('猫猫')
-  const first = post(s, ake.id, '请格拉玛看一下', { mentions: [grama.id], wait: { targetId: grama.id } })
-  const reply = (text, extra = {}) => ops.session(agent(grama), 'send', { text, requestId: text, replyTo: first.id, ...extra })
-  const direct = reply('先回阿柯'), quiet = reply('仅引用', { mentions: [] }), redirected = reply('补给猫猫', { mentions: [cat.id] })
+  const memberB = bind('乙'), memberC = bind('丙'), memberD = bind('丁')
+  const first = post(s, memberB.id, '请丙看一下', { mentions: [memberC.id], wait: { targetId: memberC.id } })
+  const reply = (text, extra = {}) => ops.session(agent(memberC), 'send', { text, requestId: text, replyTo: first.id, ...extra })
+  const direct = reply('先回乙'), quiet = reply('仅引用', { mentions: [] }), redirected = reply('补给丁', { mentions: [memberD.id] })
   for (const message of [direct, quiet, redirected]) assert.equal(message.quote.id, first.id)
-  assert.deepEqual([direct.mentions, quiet.mentions, redirected.mentions], [[ake.id], [], [cat.id]])
-  assert.deepEqual(s.prepare(ake.id, { requestId: 'ake' }).triggers.map(row => row.id), [direct.id])
-  assert.deepEqual(s.prepare(cat.id, { requestId: 'cat' }).triggers.map(row => row.id), [redirected.id])
-  assert.equal(s.snapshot(ake.id).reminders[0].status, 'answered')
+  assert.deepEqual([direct.mentions, quiet.mentions, redirected.mentions], [[memberB.id], [], [memberD.id]])
+  assert.deepEqual(s.prepare(memberB.id, { requestId: 'memberB' }).triggers.map(row => row.id), [direct.id])
+  assert.deepEqual(s.prepare(memberD.id, { requestId: 'memberD' }).triggers.map(row => row.id), [redirected.id])
+  assert.equal(s.snapshot(memberB.id).reminders[0].status, 'answered')
   const all = post(s, human, '全体', { all: true })
   const later = bind('后来入群')
   assert.deepEqual(post(s, later.id, '补读旧广播', { replyTo: all.id }).mentions, [])
-  assert.deepEqual(post(s, cat.id, '回广播', { replyTo: all.id }).mentions, [human])
+  assert.deepEqual(post(s, memberD.id, '回广播', { replyTo: all.id }).mentions, [human])
   assert.deepEqual(post(s, later.id, '旁听者引用', { replyTo: first.id }).mentions, [])
 })
 
@@ -136,7 +136,7 @@ test('a completed batch or a rebind cannot leak another session turn to the room
 
 test('owner stages a file, publishes it once and edits a room-wide avatar through real operations', async t => {
   const { store: s, ops, human, bind } = setup(t)
-  const member = bind('猫猫'), actor = agent(member)
+  const member = bind('丁'), actor = agent(member)
   const meta = await upload(s, 'attachment', '会议纪要.txt', Buffer.from('fixture'))
   const avatar = await upload(s, 'avatar', '头像.gif', gif)
   assert.throws(() => ops.session(actor, 'attachment', { id: meta.id }))

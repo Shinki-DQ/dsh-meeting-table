@@ -10,9 +10,9 @@ function setup(t) {
   const store = openStore(':memory:');
   t.after(() => store.close());
   const human = store.humanId;
-  const lan = store.bind({ sessionId: 'lan', nick: '兰', title: 'KVMem', cwd: 'H:/兰' });
-  const ake = store.bind({ sessionId: 'ake', nick: '阿柯', title: 'KVMem', cwd: 'H:/阿柯' });
-  return { store, human, lan, ake };
+  const memberA = store.bind({ sessionId: 'memberA', nick: '甲', title: '示例会话', cwd: 'C:/meeting-fixtures/member-a' });
+  const memberB = store.bind({ sessionId: 'memberB', nick: '乙', title: '示例会话', cwd: 'C:/meeting-fixtures/member-b' });
+  return { store, human, memberA, memberB };
 }
 
 function post(store, author, requestId, extra = {}) {
@@ -39,7 +39,8 @@ function useFile(t) {
 test('upgrading existing member bindings preserves their numbers, messages and pending work', t => {
   const open = useFile(t);
   const original = open();
-  const member = original.bind({ sessionId: 'old-lan', nick: '兰' });
+  original.admin({ action: 'member', memberId: original.humanId, nick: '原房主昵称' });
+  const member = original.bind({ sessionId: 'old-memberA', nick: '甲' });
   const message = post(original, original.humanId, 'existing', { mentions: [member.id] });
   original.close();
   const legacy = new DatabaseSync(open.file);
@@ -49,12 +50,13 @@ test('upgrading existing member bindings preserves their numbers, messages and p
   const upgraded = open();
   const snapshot = upgraded.snapshot(upgraded.humanId);
   assert.deepEqual(snapshot.members.map(m => [m.number, m.bindingType]), [[1, 'local-user'], [2, 'dsh-session']]);
-  assert.equal(upgraded.forSession('old-lan').id, member.id);
+  assert.equal(snapshot.members[0].nick, '原房主昵称');
+  assert.equal(upgraded.forSession('old-memberA').id, member.id);
   assert.equal(snapshot.members[1].pending, 1);
   assert.equal(snapshot.messages[0].id, message.id);
 });
 
-test('seeds main and #01 大雀, then gives each session a stable member number', t => {
+test('seeds main and #01 房主, then gives each session a stable member number', t => {
   const s = openStore(':memory:');
   t.after(() => s.close());
   const initial = s.snapshot(s.humanId);
@@ -62,33 +64,57 @@ test('seeds main and #01 大雀, then gives each session a stable member number'
     roomId: 'main', title: '会议桌', revision: 0, latestSeq: 0, readSeq: 0, unread: 0, paused: false,
     budget: 4, budgetEnabled: true, budgetLimit: 4, executionAuto: true, executionRequests: [],
     members: [{
-      id: s.humanId, number: 1, nick: '大雀', sessionId: null, bindingType: 'local-user', title: '', cwd: '', version: 0,
+      id: s.humanId, number: 1, nick: '房主', sessionId: null, bindingType: 'local-user', title: '', cwd: '', version: 0,
       mode: 'mention', paused: false, pending: 0, uncertain: 0, avatar: null,
     }],
     messages: [], reminders: [], hasMore: false,
   });
-  const lan = s.bind({ sessionId: 'lan', nick: '兰', title: '窗口 A', cwd: 'H:/work' });
-  assert.equal(lan.number, 2);
-  assert.deepEqual(s.forSession('lan'), lan);
+  const memberA = s.bind({ sessionId: 'memberA', nick: '甲', title: '窗口 A', cwd: 'C:/meeting-fixtures/work' });
+  assert.equal(memberA.number, 2);
+  assert.deepEqual(s.forSession('memberA'), memberA);
   assert.equal(s.forSession('missing'), null);
-  assert.throws(() => s.bind({ sessionId: 'lan', nick: '重复' }), /already bound/);
+  assert.throws(() => s.bind({ sessionId: 'memberA', nick: '重复' }), /already bound/);
   assert.throws(() => s.bind({ memberId: s.humanId, sessionId: 'new' }), /human/);
   assert.throws(() => s.snapshot('missing'), /unknown member/);
-  const renamed = s.bind({ memberId: lan.id, sessionId: 'lan', nick: '小兰' });
-  assert.equal(renamed.version, lan.version);
-  assert.equal(renamed.title, lan.title);
-  assert.equal(renamed.cwd, lan.cwd);
-  assert.equal(s.bind({ sessionId: 'ake', nick: '阿柯' }).number, 3);
+  const renamed = s.bind({ memberId: memberA.id, sessionId: 'memberA', nick: '甲的新昵称' });
+  assert.equal(renamed.version, memberA.version);
+  assert.equal(renamed.title, memberA.title);
+  assert.equal(renamed.cwd, memberA.cwd);
+  assert.equal(s.bind({ sessionId: 'memberB', nick: '乙' }).number, 3);
+});
+
+test('a saved owner nickname survives reopening and only new posts use the new nickname', t => {
+  const open = useFile(t);
+  const original = open();
+  const human = original.humanId;
+  original.admin({ action: 'member', memberId: human, nick: '原房主昵称' });
+  const member = original.bind({ sessionId: 'memberA', nick: '甲' });
+  const first = post(original, human, 'original post');
+  const reply = post(original, member.id, 'reply', { replyTo: first.id });
+  original.close();
+
+  const reopened = open();
+  const owner = reopened.snapshot(human).members[0];
+  assert.deepEqual([owner.id, owner.number, owner.nick], [human, 1, '原房主昵称']);
+  reopened.admin({ action: 'member', memberId: human, nick: '主持人' });
+  post(reopened, human, 'new post');
+  reopened.close();
+
+  const persisted = open().snapshot(human);
+  assert.deepEqual([persisted.members[0].id, persisted.members[0].number, persisted.members[0].nick], [human, 1, '主持人']);
+  assert.deepEqual(persisted.messages.map(message => message.nick), ['原房主昵称', '甲', '主持人']);
+  assert.equal(persisted.messages[1].id, reply.id);
+  assert.deepEqual(persisted.messages[1].quote, { id: first.id, seq: first.seq, nick: '原房主昵称', text: first.text });
 });
 
 test('orders posts, dedupes by author/request and freezes all-mentions and quote metadata', t => {
-  const { store: s, human, lan, ake } = setup(t);
-  const first = post(s, human, 'one', { text: '  保留空格\n@兰', all: true, wait: { targetId: lan.id } });
+  const { store: s, human, memberA, memberB } = setup(t);
+  const first = post(s, human, 'one', { text: '  保留空格\n@甲', all: true, wait: { targetId: memberA.id } });
   assert.equal(first.seq, 1);
   assert.equal(first.number, 1);
-  assert.equal(first.text, '  保留空格\n@兰');
+  assert.equal(first.text, '  保留空格\n@甲');
   assert.equal(first.authorId, human);
-  assert.deepEqual(first.mentions, [lan.id, ake.id]);
+  assert.deepEqual(first.mentions, [memberA.id, memberB.id]);
   assert.equal(first.all, true);
   assert.equal(Number.isSafeInteger(first.createdAt), true);
   const revision = s.snapshot(human).revision;
@@ -96,107 +122,107 @@ test('orders posts, dedupes by author/request and freezes all-mentions and quote
   assert.equal(s.snapshot(human).revision, revision);
   assert.equal(s.phone(human, { action: 'reminders' }).length, 1);
 
-  const reply = post(s, lan.id, 'one', { replyTo: first.id, mentions: [ake.id, ake.id] });
+  const reply = post(s, memberA.id, 'one', { replyTo: first.id, mentions: [memberB.id, memberB.id] });
   assert.equal(reply.seq, 2);
   assert.notEqual(reply.id, first.id);
-  assert.deepEqual(reply.mentions, [ake.id]);
-  assert.deepEqual(reply.quote, { id: first.id, seq: 1, nick: '大雀', text: first.text });
+  assert.deepEqual(reply.mentions, [memberB.id]);
+  assert.deepEqual(reply.quote, { id: first.id, seq: 1, nick: '房主', text: first.text });
   s.admin({ action: 'member', memberId: human, nick: '新昵称' });
   const newMember = s.bind({ sessionId: 'new', nick: '新成员' });
   const snap = s.snapshot(newMember.id);
-  assert.deepEqual(snap.messages.map(message => message.nick), ['大雀', '兰']);
-  assert.deepEqual(snap.messages[0].mentions, [lan.id, ake.id]);
-  assert.equal(snap.messages[1].quote.nick, '大雀');
+  assert.deepEqual(snap.messages.map(message => message.nick), ['房主', '甲']);
+  assert.deepEqual(snap.messages[0].mentions, [memberA.id, memberB.id]);
+  assert.equal(snap.messages[1].quote.nick, '房主');
   assert.equal(newMember.pending, 0);
 });
 
 test('matches the three reception modes against structured mentions only', t => {
-  const { store: s, human, lan, ake } = setup(t);
+  const { store: s, human, memberA, memberB } = setup(t);
   const all = s.bind({ sessionId: 'all', nick: '全收' });
-  s.phone(ake.id, { action: 'mode', mode: 'normal' });
+  s.phone(memberB.id, { action: 'mode', mode: 'normal' });
   s.admin({ action: 'member', memberId: all.id, mode: 'all' });
-  const ordinary = post(s, human, 'ordinary', { text: '正文中的 @兰' });
-  const named = post(s, human, 'named', { mentions: [lan.id] });
+  const ordinary = post(s, human, 'ordinary', { text: '正文中的 @甲' });
+  const named = post(s, human, 'named', { mentions: [memberA.id] });
   const everyone = post(s, human, 'everyone', { all: true });
-  const quoted = post(s, ake.id, 'quoted', { replyTo: named.id });
+  const quoted = post(s, memberB.id, 'quoted', { replyTo: named.id });
   assert.deepEqual(ordinary.mentions, []);
   assert.deepEqual(quoted.mentions, []);
-  assert.deepEqual(s.candidates().map(m => m.id), [ake.id, all.id, lan.id]);
+  assert.deepEqual(s.candidates().map(m => m.id), [memberB.id, all.id, memberA.id]);
 
-  const toLan = s.prepare(lan.id, { requestId: 'lan-task' });
-  const toAke = s.prepare(ake.id, { requestId: 'ake-task' });
+  const toMemberA = s.prepare(memberA.id, { requestId: 'memberA-task' });
+  const toMemberB = s.prepare(memberB.id, { requestId: 'memberB-task' });
   const toAll = s.prepare(all.id, { requestId: 'all-task' });
-  assert.deepEqual(toLan.triggers.map(message => message.seq), [named.seq, everyone.seq]);
-  assert.deepEqual(toAke.triggers.map(message => message.seq), [ordinary.seq, everyone.seq]);
+  assert.deepEqual(toMemberA.triggers.map(message => message.seq), [named.seq, everyone.seq]);
+  assert.deepEqual(toMemberB.triggers.map(message => message.seq), [ordinary.seq, everyone.seq]);
   assert.deepEqual(toAll.triggers.map(message => message.seq), [ordinary.seq, named.seq, everyone.seq, quoted.seq]);
-  assert.deepEqual(toLan.messages.map(message => message.seq), [1, 2, 3, 4]);
+  assert.deepEqual(toMemberA.messages.map(message => message.seq), [1, 2, 3, 4]);
   assert.deepEqual(s.candidates(), []);
 });
 
 test('paginates without changing read state and joins out-of-order reads across gaps', t => {
-  const { store: s, human, lan } = setup(t);
+  const { store: s, human, memberA } = setup(t);
   for (let i = 1; i <= 6; i++) post(s, human, `m${i}`);
-  const tail = s.snapshot(lan.id, { limit: 2 });
+  const tail = s.snapshot(memberA.id, { limit: 2 });
   assert.deepEqual(tail.messages.map(m => m.seq), [5, 6]);
   assert.equal(tail.hasMore, true);
-  assert.deepEqual(s.snapshot(lan.id, { before: 5, limit: 2 }).messages.map(m => m.seq), [3, 4]);
-  assert.deepEqual(s.snapshot(lan.id, { after: 1, before: 5, limit: 2 }).messages.map(m => m.seq), [2, 3]);
-  assert.deepEqual(s.snapshot(lan.id, { after: 6 }).messages, []);
-  assert.equal(s.snapshot(lan.id).revision, tail.revision);
-  assert.equal(s.snapshot(lan.id).readSeq, 0);
+  assert.deepEqual(s.snapshot(memberA.id, { before: 5, limit: 2 }).messages.map(m => m.seq), [3, 4]);
+  assert.deepEqual(s.snapshot(memberA.id, { after: 1, before: 5, limit: 2 }).messages.map(m => m.seq), [2, 3]);
+  assert.deepEqual(s.snapshot(memberA.id, { after: 6 }).messages, []);
+  assert.equal(s.snapshot(memberA.id).revision, tail.revision);
+  assert.equal(s.snapshot(memberA.id).readSeq, 0);
 
-  assert.equal(s.seen(lan.id, 6), 0);
-  assert.equal(s.snapshot(lan.id).unread, 5);
-  const partial = s.read(lan.id, { after: 2, limit: 2 });
+  assert.equal(s.seen(memberA.id, 6), 0);
+  assert.equal(s.snapshot(memberA.id).unread, 5);
+  const partial = s.read(memberA.id, { after: 2, limit: 2 });
   assert.deepEqual(partial.messages.map(m => m.seq), [3, 4]);
   assert.equal(partial.readSeq, 0);
-  assert.equal(s.read(lan.id, { limit: 2 }).readSeq, 4);
-  assert.equal(s.seen(lan.id, 5), 6);
-  assert.equal(s.snapshot(lan.id).unread, 0);
-  assert.throws(() => s.seen(lan.id, 7), /group tail/);
+  assert.equal(s.read(memberA.id, { limit: 2 }).readSeq, 4);
+  assert.equal(s.seen(memberA.id, 5), 6);
+  assert.equal(s.snapshot(memberA.id).unread, 0);
+  assert.throws(() => s.seen(memberA.id, 7), /group tail/);
 
   post(s, human, 'unread');
-  post(s, lan.id, 'my own message');
-  assert.equal(s.snapshot(lan.id).readSeq, 6);
-  assert.equal(s.snapshot(lan.id).unread, 1);
-  assert.equal(s.seen(lan.id, 7), 8);
+  post(s, memberA.id, 'my own message');
+  assert.equal(s.snapshot(memberA.id).readSeq, 6);
+  assert.equal(s.snapshot(memberA.id).unread, 1);
+  assert.equal(s.seen(memberA.id, 7), 8);
 });
 
 test('reserves a frozen batch at the latest group tail and claim preserves skipped gaps', t => {
-  const { store: s, human, lan } = setup(t);
-  const first = post(s, human, 'trigger 1', { mentions: [lan.id] });
+  const { store: s, human, memberA } = setup(t);
+  const first = post(s, human, 'trigger 1', { mentions: [memberA.id] });
   for (let i = 2; i <= 25; i++) post(s, human, `context ${i}`);
-  const last = post(s, human, 'trigger 2', { mentions: [lan.id] });
+  const last = post(s, human, 'trigger 2', { mentions: [memberA.id] });
   const interruption = post(s, human, 'one more thing');
-  const batch = s.prepare(lan.id, { requestId: 'one' });
+  const batch = s.prepare(memberA.id, { requestId: 'one' });
   assert.equal(batch.status, 'prepared');
   assert.equal(batch.roomId, 'main');
-  assert.equal(batch.sessionId, lan.sessionId);
-  assert.equal(batch.version, lan.version);
+  assert.equal(batch.sessionId, memberA.sessionId);
+  assert.equal(batch.version, memberA.version);
   assert.deepEqual(batch.triggers.map(m => m.id), [first.id, last.id]);
   assert.equal(batch.messages.at(-1).id, interruption.id);
   assert.equal(batch.messages[0].seq, 8);
   assert.deepEqual(batch.gaps, [{ firstSeq: 2, lastSeq: 7 }]);
   assert.equal(batch.latestSeq, 27);
   assert.equal(s.canDispatch(batch.id), true);
-  assert.equal(s.prepare(lan.id, { requestId: 'one' }), null);
-  assert.equal(s.prepare(lan.id, { requestId: 'two' }), null);
-  assert.equal(s.snapshot(lan.id).readSeq, 0);
+  assert.equal(s.prepare(memberA.id, { requestId: 'one' }), null);
+  assert.equal(s.prepare(memberA.id, { requestId: 'two' }), null);
+  assert.equal(s.snapshot(memberA.id).readSeq, 0);
   assert.deepEqual(s.inflight(), [batch]);
 
   assert.equal(s.markBatch(batch.id, 'queued').status, 'queued');
-  const next = post(s, human, 'a new wake', { mentions: [lan.id] });
+  const next = post(s, human, 'a new wake', { mentions: [memberA.id] });
   assert.equal(s.inflight()[0].latestSeq, 27);
   assert.deepEqual(s.candidates(), []);
   assert.equal(s.markBatch(batch.id, 'claimed').status, 'claimed');
-  const claimed = s.snapshot(lan.id);
+  const claimed = s.snapshot(memberA.id);
   assert.equal(claimed.readSeq, 1);
   assert.equal(claimed.unread, 7);
   assert.equal(s.markBatch(batch.id, 'queued').status, 'claimed');
-  assert.equal(s.snapshot(lan.id).revision, claimed.revision);
+  assert.equal(s.snapshot(memberA.id).revision, claimed.revision);
   assert.deepEqual(s.inflight(), []);
-  assert.equal(s.read(lan.id, { limit: 6 }).readSeq, 27);
-  assert.deepEqual(s.prepare(lan.id, { requestId: 'two' }).triggers.map(m => m.id), [next.id]);
+  assert.equal(s.read(memberA.id, { limit: 6 }).readSeq, 27);
+  assert.deepEqual(s.prepare(memberA.id, { requestId: 'two' }).triggers.map(m => m.id), [next.id]);
 });
 
 test('persists room and member pauses and stops after four automatic starts', t => {
@@ -244,7 +270,7 @@ test('persists room and member pauses and stops after four automatic starts', t 
 test('migrates the fixed limit without reopening an exhausted queue', t => {
   const open = useFile(t);
   const original = open();
-  const member = original.bind({ sessionId: 'lan', nick: '兰' });
+  const member = original.bind({ sessionId: 'memberA', nick: '甲' });
   const pending = post(original, original.humanId, 'keep this', { mentions: [member.id] });
   original.close();
   const legacy = new DatabaseSync(open.file);
@@ -310,9 +336,9 @@ test('switching restrictions and applying a larger limit persists across reopen 
 });
 
 test('rechecks pause, group tail and budget before submission and refunds a definite retry only once', t => {
-  const { store: s, human, lan, ake } = setup(t);
-  post(s, human, 'wake', { mentions: [lan.id] });
-  const first = s.prepare(lan.id, { requestId: 'first' });
+  const { store: s, human, memberA, memberB } = setup(t);
+  post(s, human, 'wake', { mentions: [memberA.id] });
+  const first = s.prepare(memberA.id, { requestId: 'first' });
   s.admin({ action: 'pause', paused: true });
   assert.equal(s.canDispatch(first.id), false);
   assert.equal(s.markBatch(first.id, 'retry', 'never submitted').status, 'retry');
@@ -320,91 +346,91 @@ test('rechecks pause, group tail and budget before submission and refunds a defi
   assert.equal(s.snapshot(human).budget, 4);
   s.admin({ action: 'pause', paused: false });
 
-  const second = s.prepare(lan.id, { requestId: 'second' });
-  post(s, ake.id, 'context changed');
+  const second = s.prepare(memberA.id, { requestId: 'second' });
+  post(s, memberB.id, 'context changed');
   assert.equal(s.canDispatch(second.id), false);
   s.markBatch(second.id, 'retry');
   assert.equal(s.snapshot(human).budget, 4);
-  const third = s.prepare(lan.id, { requestId: 'third' });
+  const third = s.prepare(memberA.id, { requestId: 'third' });
   s.admin({ action: 'release' });
   assert.equal(s.canDispatch(third.id), false);
   s.markBatch(third.id, 'retry');
   assert.equal(s.snapshot(human).budget, 4);
-  assert.equal(s.forSession(lan.sessionId).pending, 1);
+  assert.equal(s.forSession(memberA.sessionId).pending, 1);
 });
 
 test('sends despite invalid optional waits and only a matching quote settles a valid wait', t => {
-  const { store: s, human, lan, ake } = setup(t);
+  const { store: s, human, memberA, memberB } = setup(t);
   const invalid = [
     [{ targetId: '', minutes: 0 }, 'invalidWaitTarget'],
     [{}, 'invalidWaitTarget'],
     ['bad shape', 'invalidWaitTarget'],
     [{ targetId: 'unknown' }, 'invalidWaitTarget'],
-    [{ targetId: ake.id }, 'invalidWaitTarget'],
-    [{ targetId: lan.id, minutes: -1 }, 'invalidWaitMinutes'],
-    [{ targetId: lan.id, minutes: '5' }, 'invalidWaitMinutes'],
-    [{ targetId: lan.id, minutes: Number.MAX_SAFE_INTEGER }, 'invalidWaitMinutes'],
+    [{ targetId: memberB.id }, 'invalidWaitTarget'],
+    [{ targetId: memberA.id, minutes: -1 }, 'invalidWaitMinutes'],
+    [{ targetId: memberA.id, minutes: '5' }, 'invalidWaitMinutes'],
+    [{ targetId: memberA.id, minutes: Number.MAX_SAFE_INTEGER }, 'invalidWaitMinutes'],
   ];
   for (const [index, [wait, warning]] of invalid.entries()) {
     const requestId = `bad-wait-${index}`;
-    const sent = post(s, human, requestId, { mentions: [lan.id], wait });
+    const sent = post(s, human, requestId, { mentions: [memberA.id], wait });
     assert.equal(sent.seq, index + 1);
     assert.equal(sent.waitWarning, warning);
-    const retry = post(s, human, requestId, { mentions: [lan.id], wait });
+    const retry = post(s, human, requestId, { mentions: [memberA.id], wait });
     assert.equal(retry.id, sent.id);
     assert.equal(retry.waitWarning, warning);
   }
   const before = s.snapshot(human);
   assert.equal(before.messages.length, invalid.length);
   assert.deepEqual(before.reminders, []);
-  assert.equal(s.forSession(lan.sessionId).pending, invalid.length);
+  assert.equal(s.forSession(memberA.sessionId).pending, invalid.length);
   assert.ok(before.messages.every(message => !Object.hasOwn(message, 'waitWarning')));
   assert.throws(() => post(s, human, 'bad-quote', { replyTo: 'missing', wait: {} }), /unknown message/);
   assert.deepEqual(s.snapshot(human), before);
-  const m = post(s, human, 'valid-wait', { mentions: [lan.id], wait: { targetId: lan.id, minutes: 0 } });
+  const m = post(s, human, 'valid-wait', { mentions: [memberA.id], wait: { targetId: memberA.id, minutes: 0 } });
   assert.equal(m.seq, invalid.length + 1);
   assert.equal(m.waitWarning, undefined);
   const [wait] = s.phone(human, { action: 'reminders' });
   assert.equal(wait.status, 'pending');
   assert.equal(wait.dueAt, m.createdAt);
-  const receipt = s.react(lan.id, { messageId: m.id, active: true });
+  const receipt = s.react(memberA.id, { messageId: m.id, active: true });
   assert.equal(receipt.eyes, 1);
   assert.equal(receipt.reacted, true);
   const afterReaction = s.snapshot(human);
   assert.equal(afterReaction.messages[0].reacted, false);
   assert.equal(afterReaction.reminders[0].status, 'pending');
-  s.react(lan.id, { messageId: m.id, active: true });
+  s.react(memberA.id, { messageId: m.id, active: true });
   assert.equal(s.snapshot(human).revision, afterReaction.revision);
-  assert.equal(s.react(lan.id, { messageId: m.id, active: false }).eyes, 0);
+  assert.equal(s.react(memberA.id, { messageId: m.id, active: false }).eyes, 0);
 
-  post(s, lan.id, 'ordinary response');
-  post(s, ake.id, 'wrong author quotes', { replyTo: m.id });
+  post(s, memberA.id, 'ordinary response');
+  post(s, memberB.id, 'wrong author quotes', { replyTo: m.id });
   assert.equal(s.snapshot(human).reminders[0].status, 'pending');
-  assert.throws(() => s.phone(lan.id, { action: 'wait', messageId: m.id, targetId: lan.id }), /own message/);
-  const reply = post(s, lan.id, 'matching quote', { replyTo: m.id });
+  assert.throws(() => s.phone(memberA.id, { action: 'wait', messageId: m.id, targetId: memberA.id }), /own message/);
+  const reply = post(s, memberA.id, 'matching quote', { replyTo: m.id });
   assert.deepEqual(s.tick(wait.dueAt), []);
   assert.equal(s.snapshot(human).reminders[0].replyId, reply.id);
-  const again = s.phone(human, { action: 'wait', messageId: m.id, targetId: lan.id });
+  const again = s.phone(human, { action: 'wait', messageId: m.id, targetId: memberA.id });
   assert.equal(again.status, 'answered');
   assert.equal(again.id, wait.id);
-  assert.deepEqual(s.phone(lan.id, { action: 'reminders' }), []);
+  assert.deepEqual(s.phone(memberA.id, { action: 'reminders' }), []);
 });
 
 test('tick settles once across restart and queues nonhuman alarms through the normal pause and budget rules', t => {
   const open = useFile(t);
   let s = open();
   const human = s.humanId;
-  const lan = s.bind({ sessionId: 'lan', nick: '兰' });
-  const m = post(s, human, 'question', { mentions: [lan.id], wait: { targetId: lan.id, minutes: 0 } });
+  const memberA = s.bind({ sessionId: 'memberA', nick: '甲' });
+  const m = post(s, human, 'question', { mentions: [memberA.id], wait: { targetId: memberA.id, minutes: 0 } });
   const [wait] = s.snapshot(human).reminders;
-  const alarm = s.phone(lan.id, { action: 'alarm', minutes: 1, note: '私有提醒' });
-  const cancelled = s.phone(lan.id, { action: 'alarm', minutes: 0 });
+  const alarm = s.phone(memberA.id, { action: 'alarm', minutes: 1, note: '私有提醒' });
+  const cancelled = s.phone(memberA.id, { action: 'alarm', minutes: 0 });
   assert.throws(() => s.phone(human, { action: 'cancel', reminderId: alarm.id }), /unknown reminder/);
-  assert.equal(s.phone(lan.id, { action: 'cancel', reminderId: cancelled.id }).status, 'cancelled');
+  assert.equal(s.phone(memberA.id, { action: 'cancel', reminderId: cancelled.id }).status, 'cancelled');
   s.admin({ action: 'pause', paused: true });
   assert.deepEqual(s.tick(wait.dueAt - 1), []);
   assert.deepEqual(s.tick(wait.dueAt).map(r => r.id), [wait.id]);
-  post(s, lan.id, 'arrived after timeout', { replyTo: m.id });
+  post(s, memberA.id, 'arrived after timeout', { replyTo: m.id });
   assert.equal(s.snapshot(human).reminders[0].status, 'fired');
   assert.deepEqual(s.tick(alarm.dueAt).map(r => r.id), [alarm.id]);
   assert.deepEqual(s.candidates(), []);
@@ -414,83 +440,83 @@ test('tick settles once across restart and queues nonhuman alarms through the no
   assert.deepEqual(s.tick(alarm.dueAt + 500), []);
   assert.deepEqual(s.snapshot(human).reminders.map(r => r.id), [wait.id]);
   s.admin({ action: 'pause', paused: false });
-  const batch = s.prepare(lan.id, { requestId: 'deliver alarm' });
+  const batch = s.prepare(memberA.id, { requestId: 'deliver alarm' });
   assert.deepEqual(batch.reminders.map(r => [r.id, r.note]), [[alarm.id, '私有提醒']]);
   assert.equal(s.snapshot(human).budget, 3);
   s.markBatch(batch.id, 'claimed');
-  assert.equal(s.prepare(lan.id, { requestId: 'again' }), null);
+  assert.equal(s.prepare(memberA.id, { requestId: 'again' }), null);
 });
 
 test('rebind quarantines old work and affected timers without handing them to the new session', t => {
-  const { store: s, human, lan, ake } = setup(t);
-  const oldMessage = post(s, human, 'old', { mentions: [lan.id], wait: { targetId: lan.id, minutes: 1 } });
-  const oldBatch = s.prepare(lan.id, { requestId: 'old-batch' });
+  const { store: s, human, memberA, memberB } = setup(t);
+  const oldMessage = post(s, human, 'old', { mentions: [memberA.id], wait: { targetId: memberA.id, minutes: 1 } });
+  const oldBatch = s.prepare(memberA.id, { requestId: 'old-batch' });
   s.markBatch(oldBatch.id, 'queued');
-  const alarm = s.phone(lan.id, { action: 'alarm', minutes: 1 });
-  const backlog = post(s, ake.id, 'another old wake', { mentions: [lan.id] });
-  const replacement = s.bind({ memberId: lan.id, sessionId: 'new-lan', nick: '小兰' });
-  assert.equal(replacement.id, lan.id);
-  assert.equal(replacement.number, lan.number);
-  assert.equal(replacement.version, lan.version + 1);
+  const alarm = s.phone(memberA.id, { action: 'alarm', minutes: 1 });
+  const backlog = post(s, memberB.id, 'another old wake', { mentions: [memberA.id] });
+  const replacement = s.bind({ memberId: memberA.id, sessionId: 'new-memberA', nick: '甲的新昵称' });
+  assert.equal(replacement.id, memberA.id);
+  assert.equal(replacement.number, memberA.number);
+  assert.equal(replacement.version, memberA.version + 1);
   assert.equal(replacement.pending, 0);
   assert.equal(replacement.uncertain, 4);
-  assert.equal(s.forSession(lan.sessionId), null);
-  assert.deepEqual(s.inflight().map(b => [b.sessionId, b.version, b.status]), [['lan', lan.version, 'uncertain']]);
+  assert.equal(s.forSession(memberA.sessionId), null);
+  assert.deepEqual(s.inflight().map(b => [b.sessionId, b.version, b.status]), [['memberA', memberA.version, 'uncertain']]);
   assert.equal(s.markBatch(oldBatch.id, 'claimed').status, 'uncertain');
-  assert.equal(s.snapshot(lan.id).readSeq, 0);
+  assert.equal(s.snapshot(memberA.id).readSeq, 0);
   assert.equal(s.snapshot(human).reminders[0].status, 'uncertain');
   assert.deepEqual(s.tick(alarm.dueAt + 1), []);
   assert.deepEqual(s.candidates(), []);
 
-  const fresh = post(s, human, 'new binding wake', { mentions: [lan.id] });
-  const rejoin = s.prepare(lan.id, { requestId: 'new-batch' });
+  const fresh = post(s, human, 'new binding wake', { mentions: [memberA.id] });
+  const rejoin = s.prepare(memberA.id, { requestId: 'new-batch' });
   assert.equal(rejoin.sessionId, replacement.sessionId);
   assert.deepEqual(rejoin.triggers.map(m => m.id), [fresh.id]);
   s.markBatch(rejoin.id, 'claimed');
-  const approved = s.admin({ action: 'confirm', memberId: lan.id, decision: 'retry' });
+  const approved = s.admin({ action: 'confirm', memberId: memberA.id, decision: 'retry' });
   assert.equal(approved.pending, 2);
   assert.equal(approved.uncertain, 0);
-  assert.equal(s.snapshot(human).reminders[0].targetVersion, lan.version);
-  assert.equal(s.snapshot(lan.id).reminders[0].ownerVersion, lan.version);
+  assert.equal(s.snapshot(human).reminders[0].targetVersion, memberA.version);
+  assert.equal(s.snapshot(memberA.id).reminders[0].ownerVersion, memberA.version);
   assert.equal(s.snapshot(human).reminders[0].status, 'pending');
   const timed = s.tick(alarm.dueAt + 1);
   assert.equal(timed.length, 2);
-  const replay = s.prepare(lan.id, { requestId: 'confirmed-batch' });
+  const replay = s.prepare(memberA.id, { requestId: 'confirmed-batch' });
   assert.deepEqual(replay.triggers.map(m => m.id), [oldMessage.id, backlog.id]);
   assert.deepEqual(replay.reminders.map(r => r.id), [alarm.id]);
   assert.equal(s.snapshot(human).budget, 2);
 });
 
 test('a wait frozen for two changed bindings requires confirmation for both', t => {
-  const { store: s, lan, ake } = setup(t);
-  const question = post(s, lan.id, 'a question', {
-    mentions: [ake.id], wait: { targetId: ake.id, minutes: 0 },
+  const { store: s, memberA, memberB } = setup(t);
+  const question = post(s, memberA.id, 'a question', {
+    mentions: [memberB.id], wait: { targetId: memberB.id, minutes: 0 },
   });
-  const [wait] = s.snapshot(lan.id).reminders;
-  s.bind({ memberId: lan.id, sessionId: 'new-lan' });
-  s.bind({ memberId: ake.id, sessionId: 'new-ake' });
-  const answer = post(s, ake.id, 'a reply from the new binding', { replyTo: question.id });
-  s.admin({ action: 'confirm', memberId: lan.id, decision: 'retry' });
-  assert.equal(s.snapshot(lan.id).reminders[0].status, 'uncertain');
+  const [wait] = s.snapshot(memberA.id).reminders;
+  s.bind({ memberId: memberA.id, sessionId: 'new-memberA' });
+  s.bind({ memberId: memberB.id, sessionId: 'new-memberB' });
+  const answer = post(s, memberB.id, 'a reply from the new binding', { replyTo: question.id });
+  s.admin({ action: 'confirm', memberId: memberA.id, decision: 'retry' });
+  assert.equal(s.snapshot(memberA.id).reminders[0].status, 'uncertain');
   assert.deepEqual(s.tick(wait.dueAt), []);
-  s.admin({ action: 'confirm', memberId: ake.id, decision: 'retry' });
-  assert.equal(s.snapshot(lan.id).reminders[0].replyId, answer.id);
+  s.admin({ action: 'confirm', memberId: memberB.id, decision: 'retry' });
+  assert.equal(s.snapshot(memberA.id).reminders[0].replyId, answer.id);
   assert.deepEqual(s.tick(wait.dueAt), []);
 });
 
 test('reassigning a session keeps its old inbox lock until the old batch is confirmed', t => {
-  const { store: s, human, lan } = setup(t);
-  const old = post(s, human, 'old destination', { mentions: [lan.id] });
-  const batch = s.prepare(lan.id, { requestId: 'old' });
+  const { store: s, human, memberA } = setup(t);
+  const old = post(s, human, 'old destination', { mentions: [memberA.id] });
+  const batch = s.prepare(memberA.id, { requestId: 'old' });
   s.markBatch(batch.id, 'queued');
-  s.bind({ memberId: lan.id, sessionId: 'lan-replacement' });
-  const reassigned = s.bind({ sessionId: lan.sessionId, nick: '新成员' });
+  s.bind({ memberId: memberA.id, sessionId: 'memberA-replacement' });
+  const reassigned = s.bind({ sessionId: memberA.sessionId, nick: '新成员' });
   const fresh = post(s, human, 'new member', { mentions: [reassigned.id] });
   assert.deepEqual(s.candidates(), []);
   assert.equal(s.prepare(reassigned.id, { requestId: 'new' }), null);
-  const result = s.admin({ action: 'confirm', memberId: lan.id, decision: 'drop' });
+  const result = s.admin({ action: 'confirm', memberId: memberA.id, decision: 'drop' });
   assert.equal(result.uncertain, 0);
-  assert.equal(s.snapshot(lan.id).messages[0].id, old.id);
+  assert.equal(s.snapshot(memberA.id).messages[0].id, old.id);
   assert.deepEqual(s.prepare(reassigned.id, { requestId: 'new' }).triggers.map(m => m.id), [fresh.id]);
 });
 
@@ -540,14 +566,14 @@ test('reservations and message deduplication are shared between SQLite connectio
   const open = useFile(t);
   const one = open();
   const two = open();
-  const lan = one.bind({ sessionId: 'lan', nick: '兰' });
-  const first = post(one, one.humanId, 'message', { mentions: [lan.id] });
+  const memberA = one.bind({ sessionId: 'memberA', nick: '甲' });
+  const first = post(one, one.humanId, 'message', { mentions: [memberA.id] });
   assert.deepEqual(post(two, two.humanId, 'message'), first);
-  const batch = one.prepare(lan.id, { requestId: 'a' });
+  const batch = one.prepare(memberA.id, { requestId: 'a' });
   assert.ok(batch);
-  assert.equal(two.prepare(lan.id, { requestId: 'b' }), null);
+  assert.equal(two.prepare(memberA.id, { requestId: 'b' }), null);
   assert.deepEqual(two.inflight(), [batch]);
   assert.equal(two.snapshot(two.humanId).budget, 3);
   two.markBatch(batch.id, 'claimed');
-  assert.equal(one.snapshot(lan.id).readSeq, first.seq);
+  assert.equal(one.snapshot(memberA.id).readSeq, first.seq);
 });

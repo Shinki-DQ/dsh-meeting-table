@@ -2048,7 +2048,7 @@ button.mt-avatar { border: 0; padding: 0; cursor: pointer; }
       return h('div', { ref, id, popover: 'manual', className: 'mt-member-menu', role: 'menu',
         'aria-labelledby': anchor.id, onKeyDown },
       external && item(t('externalConnection'), edit('external-access')),
-      external && item(t('rename'), edit('rename')),
+      (human || external) && item(t('rename'), edit('rename')),
       !human && !external && h(React.Fragment, null,
         (member.title || member.cwd) && h('div', { className: 'mt-menu-details', role: 'presentation' },
           member.title && h('div', { className: 'mt-truncate', title: member.title }, member.title),

@@ -6,7 +6,7 @@ import { createOperations, roomRoute } from '../operations.js'
 function setup(t) {
   const store = openStore(':memory:')
   t.after(() => store.close())
-  const dsh = store.bind({ sessionId: 'bound-dsh', nick: '阿柯' })
+  const dsh = store.bind({ sessionId: 'bound-dsh', nick: '乙' })
   const { member: codex } = store.createExternal({ nick: 'Codex' })
   const dispatch = { kick() {} }
   const ops = createOperations(store, dispatch)
@@ -55,7 +55,7 @@ test('owner approval card state is durable and a DSH approval queues the origina
   const resumed = store.prepare(dsh.id, { requestId: 'after' })
   assert.equal(resumed.triggers[0].id, task.id)
   assert.equal(resumed.execution[0].status, 'approved')
-  assert.equal(store.snapshot(store.humanId).executionRequests[0].memberNick, '阿柯')
+  assert.equal(store.snapshot(store.humanId).executionRequests[0].memberNick, '乙')
   assert.equal((await admin({ action: 'execution-decision', executionId: request.id, decision: 'deny' })).ok, false)
 })
 

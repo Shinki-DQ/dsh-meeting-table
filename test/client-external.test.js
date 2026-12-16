@@ -5,7 +5,7 @@ import vm from 'node:vm'
 
 const source = readFileSync(new URL('../client.js', import.meta.url), 'utf8')
 const plain = value => JSON.parse(JSON.stringify(value))
-const member = { id: 'hy', number: 6, nick: 'Hy', bindingType: 'external-mcp', externalConnected: true }
+const member = { id: 'peer', number: 6, nick: '外部成员', bindingType: 'external-mcp', externalConnected: true }
 const receipt = { member, token: 'test-only-token', url: 'http://127.0.0.1:19841/mcp' }
 
 function renderHarness({ clipboard } = {}) {
@@ -104,6 +104,27 @@ test('Add member defaults to the session picker and supports keyboard tab naviga
   assert.equal(panel(external).props.hidden, false)
 })
 
+test('the owner can open Rename from the #01 member menu', () => {
+  const { render } = renderHarness()
+  const owner = { id: 'human', number: 1, nick: '房主', bindingType: 'local-user' }
+  const anchor = { id: 'owner-actions', focus() {} }
+  const toggled = []
+  const opened = []
+  const card = render('MemberCard', { member: owner, toggle: target => toggled.push(target) })
+  assert.match(text(card), /房主.*#01.*you/)
+  const trigger = find(card, node => node.props?.['aria-haspopup'] === 'menu')
+  assert.equal(trigger.props.label, 'manageMember')
+  trigger.props.onClick({ currentTarget: anchor })
+  assert.deepEqual(toggled, [anchor])
+
+  const menu = render('MemberMenu', { member: owner, anchor, close() {}, open: modal => opened.push(plain(modal)) })
+  assert.equal(menu.props['aria-labelledby'], anchor.id)
+  assert.equal((text(menu).match(/\brename\b/g) || []).length, 1)
+  assert.doesNotMatch(text(menu), /openSession|rebind|pauseMember|externalConnection/)
+  button(menu, 'rename').onClick()
+  assert.deepEqual(opened, [{ type: 'rename', memberId: owner.id }])
+})
+
 test('external member cards show access and delivery mode with their own management action', () => {
   const { render } = renderHarness()
   const active = render('MemberCard', { member: { ...member, runtime: 'idle' } })
@@ -124,7 +145,7 @@ test('external member cards show access and delivery mode with their own managem
     open: modal => opened.push(plain(modal)) })
   assert.doesNotMatch(text(menu), /openSession|rebind|pauseMember|mention/)
   button(menu, 'externalConnection').onClick()
-  assert.deepEqual(opened, [{ type: 'external-access', memberId: 'hy' }])
+  assert.deepEqual(opened, [{ type: 'external-access', memberId: 'peer' }])
 })
 
 test('create shows the WorkBuddy configuration only after a successful submission and copies the exact JSON', async () => {
@@ -136,18 +157,18 @@ test('create shows the WorkBuddy configuration only after a successful submissio
   button(modal, 'addExternal').onClick()
   modal = render('AddMemberDialog', props)
   assert.equal(button(modal, 'externalCreate').disabled, true)
-  element(modal, 'input').props.onChange({ currentTarget: { value: '  Hy  ' } })
+  element(modal, 'input').props.onChange({ currentTarget: { value: '  外部成员  ' } })
   modal = render('AddMemberDialog', props)
   button(modal, 'addSession').onClick()
   modal = render('AddMemberDialog', props)
   button(modal, 'addExternal').onClick()
   modal = render('AddMemberDialog', props)
-  assert.equal(element(modal, 'input').props.value, '  Hy  ')
+  assert.equal(element(modal, 'input').props.value, '  外部成员  ')
   const pending = element(modal, 'form').props.onSubmit({ preventDefault() {} })
   modal = render('AddMemberDialog', props)
   assert.equal(button(modal, 'addSession').disabled, true)
   await pending
-  assert.deepEqual(calls, [['admin', { action: 'external-create', nick: 'Hy' }]])
+  assert.deepEqual(calls, [['admin', { action: 'external-create', nick: '外部成员' }]])
   modal = render('AddMemberDialog', props)
   assert.equal(element(modal, 'form'), undefined)
   const receiptView = find(modal, node => node.type?.name === 'ExternalConfig')
@@ -183,7 +204,7 @@ test('rotate and revoke each require their own confirmation and only rotation sh
     modal = render('ExternalMemberDialog', props)
     assert.ok(text(modal).includes(help))
     await button(modal, label).onClick()
-    assert.deepEqual(calls, [['admin', { action: kind, memberId: 'hy' }]])
+    assert.deepEqual(calls, [['admin', { action: kind, memberId: 'peer' }]])
     modal = render('ExternalMemberDialog', props)
     assert.equal(!!find(modal, node => node.type?.name === 'ExternalConfig'), kind === 'external-rotate')
     assert.equal(closes, kind === 'external-revoke' ? 1 : 0)
@@ -230,7 +251,7 @@ test('the task inbox switch sends both mode changes and waits for the member sna
         assert.match(text(view()), /externalInboxOffHelp/)
         pending = button(view(), 'externalInboxOff').onClick()
       } else pending = toggle.onClick()
-      assert.deepEqual(calls.at(-1), ['admin', { action: 'connector-mode', memberId: 'hy', mode }])
+      assert.deepEqual(calls.at(-1), ['admin', { action: 'connector-mode', memberId: 'peer', mode }])
       await refresh.started.promise
       const saving = view()
       const busyToggle = button(saving, before ? 'externalInboxOff' : 'externalInbox')

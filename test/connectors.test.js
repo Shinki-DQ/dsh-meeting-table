@@ -12,7 +12,7 @@ function setup(t, path = ':memory:') {
   t.after(() => store.close())
   const { member: workbuddy } = store.createExternal({ nick: 'WorkBuddy' })
   const { member: codex } = store.createExternal({ nick: 'Codex' })
-  const dsh = store.bind({ sessionId: 'review-session', nick: '阿柯' })
+  const dsh = store.bind({ sessionId: 'review-session', nick: '乙' })
   const adapter = { memberId: codex.id, after: 0 }
   const send = (to, requestId, input = {}) => store.send(store.humanId, { text: '验收任务', requestId, mentions: [to.id], ...input })
   return { get store() { return store }, workbuddy, codex, dsh, adapter, send, reopen() { store.close(); store = openStore(path) } }

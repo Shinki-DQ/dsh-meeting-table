@@ -381,7 +381,7 @@ test('SQLite reopen settles a stored claim once without spending a wake or resol
   try {
     const h = hostFixture(t, room)
     const agent = h.attach('fixture')
-    const member = room.bind({ sessionId: agent.id, nick: '兰' })
+    const member = room.bind({ sessionId: agent.id, nick: '甲' })
     const trigger = room.send(room.humanId, {
       requestId: 'mention', text: '请核对', mentions: [member.id], wait: { targetId: member.id, minutes: 5 },
     })

@@ -11,8 +11,8 @@ function setup(t) {
   const store = openStore(':memory:');
   t.after(() => store.close());
   const human = store.humanId;
-  const lan = store.bind({ sessionId: 'lan', nick: '兰' });
-  return { store, human, lan };
+  const memberA = store.bind({ sessionId: 'memberA', nick: '甲' });
+  return { store, human, memberA };
 }
 
 function memberIn(room, memberId) {
@@ -40,8 +40,8 @@ test('adds external credentials to a legacy room and persists only the token has
   };
   const legacy = open();
   const human = legacy.humanId;
-  const lan = legacy.bind({ sessionId: 'legacy-lan', nick: '兰' });
-  const post = send(legacy, human, 'keep', { mentions: [lan.id] });
+  const memberA = legacy.bind({ sessionId: 'legacy-memberA', nick: '甲' });
+  const post = send(legacy, human, 'keep', { mentions: [memberA.id] });
   const baseline = legacy.snapshot(human);
   legacy.close();
   const legacyDb = new DatabaseSync(file);
@@ -49,8 +49,8 @@ test('adds external credentials to a legacy room and persists only the token has
 
   const store = open();
   assert.deepEqual(store.snapshot(human), baseline);
-  const { member, token } = store.createExternal({ nick: 'Hy' });
-  assert.equal(member.number, lan.number + 1);
+  const { member, token } = store.createExternal({ nick: '外部成员' });
+  assert.equal(member.number, memberA.number + 1);
   assert.equal(member.sessionId, null);
   assert.equal(member.bindingType, 'external-mcp');
   assert.equal(member.externalConnected, true);
@@ -62,13 +62,13 @@ test('adds external credentials to a legacy room and persists only the token has
 
   const reopened = open();
   assert.deepEqual(reopened.forExternalToken(token), member);
-  assert.equal(reopened.forSession('legacy-lan').pending, 1);
+  assert.equal(reopened.forSession('legacy-memberA').pending, 1);
   const inspect = new DatabaseSync(file, { readOnly: true });
   try {
     const hash = createHash('sha256').update(token).digest('hex');
     const credential = inspect.prepare('SELECT * FROM external_credentials WHERE memberId = ?').get(member.id);
     assert.deepEqual({ ...credential }, { memberId: member.id, tokenHash: hash });
-    const publicValues = [reopened.snapshot(human), reopened.read(member.id), reopened.forExternalToken(token), reopened.forSession('legacy-lan')];
+    const publicValues = [reopened.snapshot(human), reopened.read(member.id), reopened.forExternalToken(token), reopened.forSession('legacy-memberA')];
     for (const value of publicValues) {
       const json = JSON.stringify(value);
       assert.equal(json.includes(token), false);
@@ -79,8 +79,8 @@ test('adds external credentials to a legacy room and persists only the token has
 });
 
 test('rotates and revokes credentials while preserving actor identity, history and read position', t => {
-  const { store, human, lan } = setup(t);
-  const issued = store.createExternal({ nick: 'Hy' });
+  const { store, human, memberA } = setup(t);
+  const issued = store.createExternal({ nick: '外部成员' });
   const other = store.createExternal({ nick: '另一个客户端' });
   const { id, number, version } = issued.member;
   assert.equal(store.forExternalToken(other.token).id, other.member.id);
@@ -93,11 +93,11 @@ test('rotates and revokes credentials while preserving actor identity, history a
   assert.equal(read.readSeq, origin.seq);
   assert.equal(read.messages[0].id, origin.id);
   const response = send(store, store.forExternalToken(issued.token).id, 'same-key', {
-    authorId: human, memberId: lan.id, nick: '伪造昵称', replyTo: origin.id,
+    authorId: human, memberId: memberA.id, nick: '伪造昵称', replyTo: origin.id,
   });
   assert.equal(response.authorId, id);
   assert.equal(response.number, number);
-  assert.equal(response.nick, 'Hy');
+  assert.equal(response.nick, '外部成员');
   assert.deepEqual(response.mentions, [human]);
   assert.deepEqual(send(store, id, 'same-key', { text: 'replayed' }), response);
   const separate = send(store, store.forExternalToken(other.token).id, 'same-key');
@@ -121,7 +121,7 @@ test('rotates and revokes credentials while preserving actor identity, history a
   assert.deepEqual(store.revokeExternal({ memberId: id }), revoked);
   assert.equal(store.snapshot(human).revision, snapshot.revision);
   assert.throws(() => store.bind({ memberId: id, sessionId: 'foreign', nick: '别名' }), /external member/);
-  for (const memberId of [human, lan.id]) {
+  for (const memberId of [human, memberA.id]) {
     assert.throws(() => store.rotateExternal({ memberId }), /not an external member/);
     assert.throws(() => store.revokeExternal({ memberId }), /not an external member/);
   }
@@ -137,24 +137,24 @@ test('rotates and revokes credentials while preserving actor identity, history a
 });
 
 test('external mentions and replies stay visible without creating work for sessionless members', t => {
-  const { store, human, lan } = setup(t);
-  const { member, token } = store.createExternal({ nick: 'Hy' });
+  const { store, human, memberA } = setup(t);
+  const { member, token } = store.createExternal({ nick: '外部成员' });
   const externalId = store.forExternalToken(token).id;
   store.admin({ action: 'member', memberId: externalId, mode: 'all' });
 
-  const addressed = send(store, externalId, '问兰', { mentions: [lan.id] });
-  assert.deepEqual(store.candidates().map(row => row.id), [lan.id]);
-  const batch = store.prepare(lan.id, { requestId: 'receive-hy' });
+  const addressed = send(store, externalId, '问甲', { mentions: [memberA.id] });
+  assert.deepEqual(store.candidates().map(row => row.id), [memberA.id]);
+  const batch = store.prepare(memberA.id, { requestId: 'receive-peer' });
   assert.deepEqual(batch.triggers.map(message => message.id), [addressed.id]);
   store.markBatch(batch.id, 'claimed');
 
-  const manualReply = send(store, lan.id, '答Hy', { replyTo: addressed.id });
+  const manualReply = send(store, memberA.id, '答Hy', { replyTo: addressed.id });
   assert.deepEqual(manualReply.mentions, [externalId]);
-  const quietReply = send(store, lan.id, '取消点名', { replyTo: addressed.id, mentions: [] });
+  const quietReply = send(store, memberA.id, '取消点名', { replyTo: addressed.id, mentions: [] });
   assert.deepEqual(quietReply.mentions, []);
   const unrelatedQuote = send(store, human, '普通引用', { replyTo: addressed.id });
   assert.deepEqual(unrelatedQuote.mentions, []);
-  const broadcast = send(store, lan.id, '广播', { all: true });
+  const broadcast = send(store, memberA.id, '广播', { all: true });
   assert.ok(broadcast.mentions.includes(externalId));
   const alarm = store.phone(externalId, { action: 'alarm', minutes: 0 });
   assert.equal(store.tick(alarm.dueAt).find(reminder => reminder.id === alarm.id).status, 'fired');
@@ -162,7 +162,7 @@ test('external mentions and replies stay visible without creating work for sessi
   store.revokeExternal({ memberId: externalId });
   const explicit = send(store, human, '继续点名', { mentions: [externalId] });
   assert.deepEqual(explicit.mentions, [externalId]);
-  const auto = send(store, lan.id, '继续回原话', { replyTo: addressed.id });
+  const auto = send(store, memberA.id, '继续回原话', { replyTo: addressed.id });
   assert.deepEqual(auto.mentions, [externalId]);
   assert.equal(memberIn(store.snapshot(human), externalId).pending, 0);
   assert.equal(store.prepare(externalId, { requestId: 'no-dispatch' }), null);

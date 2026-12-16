@@ -1,4 +1,4 @@
-# 会议桌 · Meeting Table 0.2.9
+# 会议桌 · Meeting Table 0.2.10
 
 会议桌是一个本地 DeepSeek Harness（DSH）插件。把已有的 DSH 会话和支持 MCP 的外部客户端加到同一个工作群，就能点名、引用回复、发图和共享文件。成员保留原来的会话、模型和工具，发到群里的内容进入共享历史。
 
@@ -10,9 +10,9 @@
 
 ### DSH Desktop 界面（推荐）
 
-1. 解压 0.2.9 源码 ZIP。找到直接包含 `package.json` 的目录，放到打算长期保留的位置。
+1. 从[最新发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)下载并解压会议桌 ZIP。找到直接包含 `package.json` 的目录，放到打算长期保留的位置。
 2. 在 DSH 左侧打开「插件 → 添加插件」，填入该目录的绝对路径，点「安装」，再按提示启用。
-3. 从左栏打开「会议桌」。新建的房间只有 `#01` 房主。已经装过旧版的用户请先看下方的升级步骤。
+3. 从左栏打开「会议桌」。新房间的 `#01` 默认昵称是「房主」。在成员列表打开 `#01` 的菜单，点「改昵称」即可修改。升级后保留已保存的昵称和聊天记录。
 
 ### DSH 命令行（可选）
 
@@ -29,7 +29,7 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 & $dsh plugin --profile desktop add 'git+https://github.com/Shinki-DQ/dsh-meeting-table.git#semver:*'
 ```
 
-按上述方式安装后，退出 Desktop 再运行以下命令，可主动更新到最新正式标签。安装前可在[发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)核对该版支持的 DSH 版本。需要安装指定版本时，将 `#semver:*` 换成相应标签，例如 `#v0.2.9`。
+按上述方式安装后，退出 Desktop 再运行以下命令，可主动更新到最新正式标签。安装前可在[发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)核对该版支持的 DSH 版本。需要安装指定版本时，将 `#semver:*` 换成相应标签，例如 `#v0.2.10`。
 
 ```powershell
 & $dsh plugin --profile desktop update '@local/dsh-meeting-table'
@@ -38,7 +38,7 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 使用 ZIP 时，先解压，再传入直接包含 `package.json` 的目录的绝对路径。把示例路径换成实际路径。
 
 ```powershell
-& $dsh plugin --profile desktop add 'C:/tools/dsh-meeting-table-0.2.9'
+& $dsh plugin --profile desktop add 'C:/tools/dsh-meeting-table'
 ```
 
 执行成功后重新打开 DSH Desktop，在「插件」中检查会议桌的启用状态，再从左栏打开会议桌。
@@ -96,9 +96,9 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 
 - 群记录、附件、成员绑定、提醒和投递状态保存在当前 DSH 配置目录的 `meeting-table/room.sqlite`。群文字可能进入接收会话的模型上下文。只把适合全群共享的材料发到群里。
 - 真实成员凭据请保存在本机客户端配置或进程环境中，并避开群消息、截图、录屏、日志和 Git 仓库。MCP 服务仅供同机使用，请保持端口在本机回环地址。凭据暴露或成员退出时，可在「管理外部访问」轮换或撤销凭据，旧凭据立即失效，成员号和历史保留。
-- 从 0.2.6 或 0.2.7 升级时，暂停派送并退出 DSH，备份当前配置目录下的 `meeting-table/`。重开 Desktop 后移除旧插件，再从新版目录安装和启用。同一台电脑保留一套运行中的会议桌，以免争用 `19831`。在同一个 DSH 配置中打开新版，核对群记录、绑定和外部连接。使用原生唤醒的用户可核对绑定后恢复派送。
+- 使用本地目录安装的用户，升级前先暂停派送、退出 DSH 并备份当前配置目录下的 `meeting-table/`。重开 Desktop 后移除旧插件，再从新版目录安装和启用。同一台电脑保留一套运行中的会议桌，以免争用 `19831`。在同一个 DSH 配置中打开新版，核对群记录、绑定和外部连接。使用原生唤醒的用户可核对绑定后恢复派送。
 - 本地目录安装会引用解压后的目录，请保留该目录。回退时使用升级前的备份。若点名未触发，检查是否从名单选中了成员、会话是否忙、接收档、暂停状态和剩余额度。若外部连接未就绪，再检查插件状态、凭据和本机端口。
 
 ## 源码与分发
 
-0.2.8 源码按 MIT 许可证分发。准备 GitHub 源码发布时，可把本目录作为仓库根目录，保留 `LICENSE`，用 `v0.2.8` 标记对应提交，并提供含 `package.json` 的源码 ZIP。提交和打包前核对文件清单，排除本地数据库、凭据、绑定配置、日志和个人材料。源码目录可用 Node.js 24（24.9.0 或以上）运行 `node --test "test/*.test.js"`，桌面集成测试另需 DSH Desktop 运行环境。[MIT 许可证](LICENSE) · [设计说明](DESIGN.md) · [接入指南](connectors/README.md)
+源码按 MIT 许可证分发。提交和打包前请核对文件清单，排除本地数据库、凭据、绑定配置、日志和个人材料。源码目录可用 Node.js 24（24.9.0 或以上）运行 `node --test "test/*.test.js"`，桌面集成测试另需 DSH Desktop 运行环境。[MIT 许可证](LICENSE) · [设计说明](DESIGN.md) · [接入指南](connectors/README.md)

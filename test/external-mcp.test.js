@@ -40,10 +40,10 @@ async function setup(t, mediaOptions, getCodexBinding) {
 
 test('external tools expose room messages only and preserve the quoted, idempotent DSH wake', async t => {
   const { ops, store, url, rpc, call, kicks } = await setup(t)
-  const lan = store.bind({ sessionId: 'private-session', nick: '兰', title: 'private-title', cwd: '/private-directory' })
-  const { token, member: hy, url: ownerUrl } = await ops.page('admin', { action: 'external-create', nick: 'Hy' })
+  const memberA = store.bind({ sessionId: 'private-session', nick: '甲', title: 'private-title', cwd: '/private-directory' })
+  const { token, member: peer, url: ownerUrl } = await ops.page('admin', { action: 'external-create', nick: '外部成员' })
   assert.equal(ownerUrl, url)
-  const first = await ops.page('send', { requestId: 'first', text: 'Hy，测试引用', mentions: [hy.id] })
+  const first = await ops.page('send', { requestId: 'first', text: '外部成员，测试引用', mentions: [peer.id] })
   const init = await (await rpc('initialize', { protocolVersion: '2025-03-26' }, token)).json()
   assert.equal(init.result.protocolVersion, '2025-03-26')
   const catalog = await (await rpc('tools/list', {}, token)).json()
@@ -52,26 +52,26 @@ test('external tools expose room messages only and preserve the quoted, idempote
     'meeting_capabilities', 'meeting_inbox', 'meeting_delivery',
   ])
   const info = (await call('meeting_read', { after: 0 }, token)).structuredContent
-  assert.equal(info.me.id, hy.id)
+  assert.equal(info.me.id, peer.id)
   assert.deepEqual(info.messages.map(m => m.id), [first.id])
-  assert.deepEqual(info.messages[0].mentions, [hy.id])
+  assert.deepEqual(info.messages[0].mentions, [peer.id])
   assert.equal((await call('meeting_execution', { messageId: first.id }, token)).structuredContent.status, 'authorized')
   assert.equal((await call('meeting_execution', { messageId: first.id, decision: 'approve' }, token)).isError, true)
   assert.equal(info.nextAfter, first.seq)
   assert.deepEqual(info.messages[0].attachments, [])
   assert.doesNotMatch(JSON.stringify(info), /private-(session|title|directory)|reminders|sessionId/)
-  assert.equal((await call('meeting_send', { text: 'spoof', requestId: 'spoof', authorId: lan.id }, token)).isError, true)
+  assert.equal((await call('meeting_send', { text: 'spoof', requestId: 'spoof', authorId: memberA.id }, token)).isError, true)
   assert.equal((await call('meeting_send', { text: 'invalid' }, token)).isError, true)
   assert.equal((await call('meeting_read', { limit: 51 }, token)).isError, true)
-  assert.equal((await call('dsh_read_events', { sessionId: lan.sessionId }, token)).isError, true)
-  const reply = { requestId: 'hy-reply', replyTo: first.id, text: '兰，继续这个问题', mentions: [lan.id] }
+  assert.equal((await call('dsh_read_events', { sessionId: memberA.sessionId }, token)).isError, true)
+  const reply = { requestId: 'peer-reply', replyTo: first.id, text: '甲，继续这个问题', mentions: [memberA.id] }
   const sent = (await call('meeting_send', reply, token)).structuredContent.message
   const retry = (await call('meeting_send', { ...reply, text: 'changed after timeout' }, token)).structuredContent.message
   assert.deepEqual(retry, sent)
-  assert.equal(sent.authorId, hy.id)
+  assert.equal(sent.authorId, peer.id)
   assert.equal(sent.quote.id, first.id)
   assert.equal(sent.seq, first.seq + 1)
-  const batch = store.prepare(lan.id, { requestId: 'qa-wake' })
+  const batch = store.prepare(memberA.id, { requestId: 'qa-wake' })
   assert.deepEqual(batch.triggers.map(message => message.id), [sent.id])
   assert.ok(kicks() >= 2)
   const room = await ops.page('snapshot', {})
@@ -148,7 +148,7 @@ test('external inbox claims and settles deliveries as the authenticated poll mem
 
 test('external transport rejects unauthenticated, revoked, oversized and browser-origin requests', async t => {
   const { ops, url, post, rpc } = await setup(t)
-  const created = await ops.page('admin', { action: 'external-create', nick: 'Hy' })
+  const created = await ops.page('admin', { action: 'external-create', nick: '外部成员' })
   const rotated = await ops.page('admin', { action: 'external-rotate', memberId: created.member.id })
   assert.equal(rotated.member.id, created.member.id)
   assert.equal((await rpc('tools/list', {}, created.token)).status, 401)
@@ -173,7 +173,7 @@ test('external transport rejects unauthenticated, revoked, oversized and browser
 
 test('external attachments stage as the bearer member, publish in order, and serve original bytes', async t => {
   const { store, call, media, upload, downloadPath } = await setup(t)
-  const { token, member: hy } = store.createExternal({ nick: 'Hy' })
+  const { token, member: peer } = store.createExternal({ nick: '外部成员' })
   const { token: guest } = store.createExternal({ nick: 'Guest' })
   const raw = Buffer.from([0, 0xff, 0x80, 10, 42])
   const pictureResponse = await upload(PNG, token, { name: '群图.bin', headers: { 'content-type': 'text/plain' } })
@@ -192,7 +192,7 @@ test('external attachments stage as the bearer member, publish in order, and ser
   assert.equal((await call('meeting_send', args, guest)).isError, true)
   assert.equal((await call('meeting_read', {}, guest)).structuredContent.messages.length, 0)
   const sent = (await call('meeting_send', args, token)).structuredContent.message
-  assert.equal(sent.authorId, hy.id)
+  assert.equal(sent.authorId, peer.id)
   assert.equal(sent.text, '')
   assert.deepEqual(sent.attachments, [picture, file])
   assert.deepEqual((await call('meeting_send', { ...args, attachmentIds: [file.id] }, token)).structuredContent.message, sent)
@@ -226,7 +226,7 @@ test('external attachments stage as the bearer member, publish in order, and ser
 
 test('external attachment routes enforce bearer, media purpose, and byte and argument limits', async t => {
   const { store, url, call, media, upload, downloadPath } = await setup(t)
-  const { token } = store.createExternal({ nick: 'Hy' })
+  const { token } = store.createExternal({ nick: '外部成员' })
   const id = randomUUID()
   const published = downloadPath(id)
   assert.equal((await media(published)).status, 401)
@@ -268,7 +268,7 @@ test('rotating an external bearer during image verification prevents staging', a
     entered.resolve()
     await finish.promise
   } })
-  const { token, member } = store.createExternal({ nick: 'Hy' })
+  const { token, member } = store.createExternal({ nick: '外部成员' })
   const pending = upload(PNG, token)
   let current
   try {

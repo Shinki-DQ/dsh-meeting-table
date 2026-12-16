@@ -233,7 +233,7 @@ test('a skipped reminder leaves a successful send and clears feedback on the nex
 
 test('mention parsing, keyboard decisions, and rebind search handle Chinese and same-name sessions', () => {
   assert.equal(client.mentionAt('me@local', 8), null)
-  assert.deepEqual(plain(client.mentionAt('请看，＠兰', 5)), { start: 3, end: 5, query: '兰' })
+  assert.deepEqual(plain(client.mentionAt('请看，＠甲', 5)), { start: 3, end: 5, query: '甲' })
   assert.equal(client.composerKey({ key: 'Enter', isComposing: true }, false, true, true), null)
   assert.equal(client.composerKey({ key: 'Enter', keyCode: 229 }, false, false, false), null)
   assert.equal(client.composerKey({ key: 'Enter', shiftKey: true }, false, false, false), null)
@@ -243,8 +243,8 @@ test('mention parsing, keyboard decisions, and rebind search handle Chinese and 
   assert.equal(client.composerKey({ key: 'Enter' }, false, true, true), 'choose')
   assert.equal(client.composerKey({ key: 'Enter' }, false, false, false), 'send')
   assert.equal(client.composerKey({ key: 'Escape' }, false, true, false), 'dismiss')
-  assert.equal(client.memberMatches({ nick: '兰', number: 2, title: 'KVMem notes' }, '＃０２'), true)
-  assert.equal(client.memberMatches({ nick: '兰', number: 2, title: 'KVMem notes' }, 'kvmem'), true)
+  assert.equal(client.memberMatches({ nick: '甲', number: 2, title: 'Sample notes' }, '＃０２'), true)
+  assert.equal(client.memberMatches({ nick: '甲', number: 2, title: 'Sample notes' }, 'sample'), true)
   const sessions = [
     { sessionId: 's1', title: 'DSH', cwd: 'C:/one' },
     { sessionId: 's2', title: 'DSH', cwd: 'D:/two' },
@@ -265,10 +265,10 @@ function memoryStorage() {
   }
 }
 
-const members = new Map(['human', 'lan', 'cat'].map(id => [id, { id }]))
-const mention = { id: 'm1', authorId: 'lan', mentions: ['human'], text: '请看' }
-const broadcast = { id: 'm2', authorId: 'cat', mentions: ['human', 'lan'], all: true }
-const ordinary = { id: 'm3', authorId: 'lan', mentions: ['cat'], text: '@human' }
+const members = new Map(['human', 'memberA', 'cat'].map(id => [id, { id }]))
+const mention = { id: 'm1', authorId: 'memberA', mentions: ['human'], text: '请看' }
+const broadcast = { id: 'm2', authorId: 'cat', mentions: ['human', 'memberA'], all: true }
+const ordinary = { id: 'm3', authorId: 'memberA', mentions: ['cat'], text: '@human' }
 
 test('a definite Host rollback unlocks the draft with all of its data and a fresh request ID', async () => {
   const storage = memoryStorage()
@@ -282,8 +282,8 @@ test('a definite Host rollback unlocks the draft with all of its data and a fres
   let id = 0
   const store = client.createDraftStore(storage, p => gateway('send', p), () => 'send-' + ++id)
   store.edit('main', d => client.withQuote({
-    ...d, text: '原草稿', attachments: [dto('old')], wait: { targetId: 'lan', minutes: 4 },
-  }, mention, 'lan'))
+    ...d, text: '原草稿', attachments: [dto('old')], wait: { targetId: 'memberA', minutes: 4 },
+  }, mention, 'memberA'))
   const { draft } = store.get('main')
   assert.equal(await store.submit('main'), false)
   assert.equal(store.get('main').pending, null)
@@ -294,10 +294,10 @@ test('a definite Host rollback unlocks the draft with all of its data and a fres
   store.edit('main', d => ({ ...d, text: '修好的草稿' }))
   assert.equal(await store.submit('main'), true)
   assert.deepEqual(requests, [
-    { requestId: 'send-1', text: '原草稿', mentions: ['lan'], replyTo: 'm1',
-      wait: { targetId: 'lan', minutes: 4 }, attachmentIds: ['old'] },
-    { requestId: 'send-2', text: '修好的草稿', mentions: ['lan'], replyTo: 'm1',
-      wait: { targetId: 'lan', minutes: 4 }, attachmentIds: ['old'] },
+    { requestId: 'send-1', text: '原草稿', mentions: ['memberA'], replyTo: 'm1',
+      wait: { targetId: 'memberA', minutes: 4 }, attachmentIds: ['old'] },
+    { requestId: 'send-2', text: '修好的草稿', mentions: ['memberA'], replyTo: 'm1',
+      wait: { targetId: 'memberA', minutes: 4 }, attachmentIds: ['old'] },
   ])
 })
 
@@ -332,9 +332,9 @@ test('a failed transport still retries an old saved request verbatim before a ro
 })
 
 test('only replies to messages that structurally addressed the owner default to @author', () => {
-  assert.equal(client.replyTarget(mention, 'human', members), 'lan')
+  assert.equal(client.replyTarget(mention, 'human', members), 'memberA')
   assert.equal(client.replyTarget(broadcast, 'human', members), 'cat')
-  assert.equal(client.replyTarget({ ...broadcast, mentions: ['lan'] }, 'human', members), null)
+  assert.equal(client.replyTarget({ ...broadcast, mentions: ['memberA'] }, 'human', members), null)
   assert.equal(client.replyTarget(ordinary, 'human', members), null)
   assert.equal(client.replyTarget({ ...broadcast, authorId: 'human' }, 'human', members), null)
   assert.equal(client.replyTarget({ ...broadcast, authorId: 'gone' }, 'human', members), null)
@@ -343,9 +343,9 @@ test('only replies to messages that structurally addressed the owner default to 
   const wire = () => plain(client.encodeDraft(store.get('main').draft))
   const quote = row => store.edit('main', d => client.withQuote(d, row, row && client.replyTarget(row, 'human', members)))
   quote(mention)
-  assert.deepEqual(wire(), { text: '', mentions: ['lan'], replyTo: 'm1' })
+  assert.deepEqual(wire(), { text: '', mentions: ['memberA'], replyTo: 'm1' })
   quote(mention)
-  assert.deepEqual(wire().mentions, ['lan'])
+  assert.deepEqual(wire().mentions, ['memberA'])
   quote(broadcast)
   assert.deepEqual(wire(), { text: '', mentions: ['cat'], replyTo: 'm2' })
   quote(ordinary)
@@ -358,12 +358,12 @@ test('removing or replacing the default keeps the quote and preserves deliberate
   const storage = memoryStorage()
   const sent = []
   const store = client.createDraftStore(storage, () => {})
-  store.edit('main', d => client.withQuote({ ...d, text: '回复' }, mention, 'lan'))
+  store.edit('main', d => client.withQuote({ ...d, text: '回复' }, mention, 'memberA'))
   store.edit('main', d => client.selectMention(d, 'cat'))
   store.edit('main', d => client.selectMention(d, 'cat'))
   assert.deepEqual(plain(client.encodeDraft(store.get('main').draft)), { text: '回复', mentions: ['cat'], replyTo: 'm1' })
   store.edit('main', d => client.removeMention(d, 'cat'))
-  store.edit('main', d => client.withQuote(d, mention, 'lan'))
+  store.edit('main', d => client.withQuote(d, mention, 'memberA'))
   const reload = client.createDraftStore(storage, p => sent.push(plain(p)), () => 'send-1')
   await reload.submit('main')
   assert.deepEqual(sent, [{ requestId: 'send-1', text: '回复', mentions: [], replyTo: 'm1' }])
@@ -384,7 +384,7 @@ test('uploads retain quote and mention state, only persist DTOs, and can be canc
   const store = client.createDraftStore(storage, () => {}, () => 'send-1', upload)
   const image = file('待上传.png')
   const other = file('移除.png')
-  store.edit('main', d => client.withQuote({ ...d, text: '一起看' }, mention, 'lan'))
+  store.edit('main', d => client.withQuote({ ...d, text: '一起看' }, mention, 'memberA'))
   store.addFiles('main', [image, other])
   const [first, second] = store.get('main').uploads
   assert.deepEqual(started.map(x => [x.room, x.purpose, x.file.name]), [['main', 'attachment', image.name]])
@@ -405,7 +405,7 @@ test('uploads retain quote and mention state, only persist DTOs, and can be canc
   const { draft, uploads } = store.get('main')
   assert.equal(uploads.length, 0)
   assert.deepEqual(plain(draft.attachments), [dto('shared')])
-  assert.deepEqual(plain(draft.mentions), ['lan'])
+  assert.deepEqual(plain(draft.mentions), ['memberA'])
   assert.equal(draft.quote.id, 'm1')
   const saved = JSON.parse([...storage.values.values()][0])
   assert.deepEqual(saved.draft.attachments, [dto('shared')])
@@ -581,7 +581,7 @@ function mountAvatar(media) {
   return {
     render(id) {
       next = 0
-      const node = Avatar({ nick: '兰', avatar: dto(id), roomId: 'main', media, retryLabel: 'Retry avatar' })
+      const node = Avatar({ nick: '甲', avatar: dto(id), roomId: 'main', media, retryLabel: 'Retry avatar' })
       for (const run of effects.splice(0)) run()
       return node
     },
@@ -624,7 +624,7 @@ test('failed avatars get one fresh attempt per recovery or explicit retry, witho
   renderedImage(render()).props.onError()
   assert.equal(render().type, 'button')
   await room.sync()
-  assert.equal(renderedImage(render()), '兰')
+  assert.equal(renderedImage(render()), '甲')
   online = false
   await room.sync()
   render()

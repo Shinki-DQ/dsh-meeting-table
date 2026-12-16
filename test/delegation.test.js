@@ -9,7 +9,7 @@ import { openStore } from '../store.js'
 function setup(t) {
   const store = openStore(':memory:')
   t.after(() => store.close())
-  const dsh = store.bind({ sessionId: 'dsh-session', nick: '阿柯' })
+  const dsh = store.bind({ sessionId: 'dsh-session', nick: '乙' })
   const agent = { id: dsh.sessionId, session: { id: dsh.sessionId } }
   const { member: codex, token } = store.createExternal({ nick: 'Codex' })
   const binding = { memberId: codex.id, after: 0 }
@@ -50,7 +50,7 @@ test('DSH sends authorized work to Codex, Codex delegates back over MCP, and the
   const invoke = await mcp(t, store, binding, token, dispatcher)
   const owner = root()
   const outgoing = ops.session(agent, 'delegate', {
-    messageId: owner.id, targetId: codex.id, text: '起草测试句子，再交给阿柯复核。', requestId: 'dsh-codex',
+    messageId: owner.id, targetId: codex.id, text: '起草测试句子，再交给乙复核。', requestId: 'dsh-codex',
   })
   await wake.kick()
   assert.equal(prompts.length, 1)
@@ -111,6 +111,6 @@ test('turning off auto authorization blocks new inheriting work, and rebinding i
   assert.equal(store.execution(codex.id, { messageId: child.id }).status, 'outside-scope')
   assert.throws(() => call(child, codex, dsh, 'new-task'), /authorized/)
   store.admin({ action: 'execution-policy', enabled: true })
-  store.bind({ memberId: dsh.id, sessionId: 'different-session', nick: '阿柯' })
+  store.bind({ memberId: dsh.id, sessionId: 'different-session', nick: '乙' })
   assert.equal(store.execution(codex.id, { messageId: child.id }).status, 'outside-scope')
 })
