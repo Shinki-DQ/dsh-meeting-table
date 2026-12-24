@@ -598,7 +598,10 @@ test('bundled Desktop Agent and SessionQuery deliver the real claim and final er
     await ctx.fiber.dispose()
     room.close()
   })
-  const modern = installed('@deepseek-ai/dsh-tools/package.json').version.startsWith('0.3.')
+  const modern = (() => {
+    try { installed.resolve('@deepseek-ai/dsh-tool-registry-native'); return true }
+    catch (error) { if (error.code === 'MODULE_NOT_FOUND') return false; throw error }
+  })()
   for (const name of ['dsh-llm', ...(modern ? ['dsh-session-store', 'dsh-session-data-persisted'] : ['dsh-session']), 'dsh-session-projection', 'dsh-agent', 'dsh-system-prompt', 'dsh-tools', modern ? 'dsh-tool-registry-native' : 'dsh-tool-executor-native', 'dsh-agent-loop']) {
     const plugin = installed('@deepseek-ai/' + name)
     await ctx.plugin(plugin.default ?? plugin, {})

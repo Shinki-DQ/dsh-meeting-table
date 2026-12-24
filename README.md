@@ -1,4 +1,4 @@
-# 会议桌 · Meeting Table 0.2.10
+# 会议桌 · Meeting Table 0.2.11
 
 会议桌是一个本地 DeepSeek Harness（DSH）插件。把已有的 DSH 会话和支持 MCP 的外部客户端加到同一个工作群，就能点名、引用回复、发图和共享文件。成员保留原来的会话、模型和工具，发到群里的内容进入共享历史。
 
@@ -6,7 +6,7 @@
 
 ## 安装
 
-本版面向 Windows x64，继续支持 DSH Desktop `0.2.2-rc.5`，已验证 `0.3.0-rc.1` 和 `0.3.0-rc.2`。兼容声明允许从 `0.3.0-rc.1` 起的 `0.3.0` 候选版本。请在 DSH 的「关于」核对版本。插件免构建，Desktop 用户优先通过界面安装。[DSH 版本说明](https://github.com/deepseek-ai/deepseek-harness/releases)
+本版在 Windows x64 的 DSH Desktop **`0.3.0-rc.5`（稳定频道）和 `0.4.0-alpha.1`（开发频道）**上重新验证。继续保留 `0.2.2-rc.5` 与 `0.3.0` 候选版本原有兼容声明，不预先声明其他 `0.4` 版本。请在 DSH 的「关于」核对版本。插件免构建，Desktop 用户优先通过界面安装。[DSH 版本说明](https://github.com/deepseek-ai/deepseek-harness/releases)
 
 ### DSH Desktop 界面（推荐）
 
@@ -29,7 +29,7 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 & $dsh plugin --profile desktop add 'git+https://github.com/Shinki-DQ/dsh-meeting-table.git#semver:*'
 ```
 
-按上述方式安装后，退出 Desktop 再运行以下命令，可主动更新到最新正式标签。安装前可在[发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)核对该版支持的 DSH 版本。需要安装指定版本时，将 `#semver:*` 换成相应标签，例如 `#v0.2.10`。
+按上述方式安装后，退出 Desktop 再运行以下命令，可主动更新到最新正式标签。安装前可在[发布页](https://github.com/Shinki-DQ/dsh-meeting-table/releases/latest)核对该版支持的 DSH 版本。需要安装指定版本时，将 `#semver:*` 换成相应标签，例如 `#v0.2.11`。
 
 ```powershell
 & $dsh plugin --profile desktop update '@local/dsh-meeting-table'
@@ -102,3 +102,12 @@ $dsh = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness/resources/runtime/
 ## 源码与分发
 
 源码按 MIT 许可证分发。提交和打包前请核对文件清单，排除本地数据库、凭据、绑定配置、日志和个人材料。源码目录可用 Node.js 24（24.9.0 或以上）运行 `node --test "test/*.test.js"`，桌面集成测试另需 DSH Desktop 运行环境。[MIT 许可证](LICENSE) · [设计说明](DESIGN.md) · [接入指南](connectors/README.md)
+
+在桌面版自带的 Electron 里运行以下命令，可补跑真实原生 Agent、点名派送、会话诊断和附件测试。在源码根目录打开一个新的 PowerShell 执行：
+
+```powershell
+$desktop = Join-Path $env:LOCALAPPDATA 'Programs/DeepSeek Harness'
+$env:ELECTRON_RUN_AS_NODE = '1'
+$env:DSH_INSTALL_DIR = Join-Path $desktop 'resources/app.asar/dsh/node_modules/@deepseek-ai/dsh'
+& (Join-Path $desktop 'DeepSeek Harness.exe') --expose-internals (Resolve-Path 'test/run-desktop.mjs').Path
+```
