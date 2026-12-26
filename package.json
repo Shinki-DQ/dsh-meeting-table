@@ -1,11 +1,11 @@
 {
   "name": "@local/dsh-meeting-table",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "description": "A local workgroup chat for DSH sessions and external MCP members.",
   "private": true,
   "license": "MIT",
   "type": "module",
-  "engines": { "dsh": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.3.0 || 0.4.0-alpha.1", "node": ">=24.9.0" },
+  "engines": { "dsh": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.3.0 || 0.4.0-alpha.1 || 0.4.0-alpha.2", "node": ">=24.9.0" },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
