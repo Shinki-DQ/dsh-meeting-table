@@ -1,5 +1,9 @@
 # 更新记录
 
+## 0.2.14
+
+- DSH Desktop `0.4.1-alpha.1` compatibility; retain the previously declared DSH versions.
+
 ## 0.2.13
 
 - 支持 Windows DSH Desktop `0.4.0-rc.1`，保留此前的兼容版本。不改房间数据或权限。
